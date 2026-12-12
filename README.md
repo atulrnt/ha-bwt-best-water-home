@@ -28,19 +28,31 @@ The integration supports the app-observed cloud statistic fields for:
   - `skylineStatisticsTotalWaterConsumption`
   - `skylineStatisticsTotalSaltConsumption`
 
-The BWT API currently appears to provide bucketed consumption values, not a true lifetime water counter. This integration therefore derives the Energy-dashboard water total by checkpointing and summing closed daily buckets.
-
 ## Entities
 
-- `sensor.<device>_water_total`
-  - unit: `m³`
-  - `device_class: water`
-  - `state_class: total_increasing`
-  - intended for Home Assistant Energy water dashboard
-- `sensor.<device>_daily_water`
-  - latest daily BWT bucket in litres
-- `sensor.<device>_daily_salt`
-  - latest daily BWT salt bucket in grams
+| Entity | Reading |
+| --- | --- |
+| Water total | Accumulated closed days, in m³. Existing users keep the same meter and history. |
+| Daily water consumption | Cumulative meter in litres. On Skyline each poll combines the closed-day total with today's consumption so far. Perla provides only closed days. |
+| Daily salt consumption | Today's consumption on Skyline, or the latest closed day on Perla, in the unit reported by BWT. |
+
+Both water sensors have device class `water` and state class `total_increasing`.
+Daily water consumption keeps its entity ID and litre unit. At local midnight the
+next poll reconciles the previous day's final reading. A missing current-day bucket
+gives an unknown reading. If BWT revises usage downwards, the meter holds its last
+reading until the calculated total catches up.
+
+## Water in the Energy dashboard
+
+Under **Settings → Dashboards → Energy**, select **Daily water consumption** as
+the water source and choose your current-price entity under cost tracking.
+Select only one consumption source per softener to avoid counting the same water twice.
+
+If you used the old external hourly statistic, replace it in Energy. The integration
+no longer imports water or salt history. Home Assistant records the cumulative entity
+at poll time, so missed hours appear together at the next poll. Existing history is
+retained. Because the daily water entity previously showed only one day's usage,
+its first cumulative reading can appear as a one-time increase in its statistics.
 
 ## Installation via HACS custom repository
 
@@ -85,7 +97,18 @@ Default schedule:
 0 2 * * *
 ```
 
-This means once per day at 02:00 in the configured IANA time zone, defaulting to `Europe/Brussels`. You can configure another standard five-field cron expression if needed, but conservative polling is recommended to avoid unnecessary BWT API calls and rate-limit/session issues.
+This remains once per day at 02:00 in the configured IANA time zone (default
+`UTC`; existing configured time zones are preserved). For updates every hour,
+set the schedule to:
+
+```cron
+0 * * * *
+```
+
+For hourly resolution on Skyline, use the hourly schedule above. Each poll
+reads today's consumption so far. BWT's cloud reporting delay still applies.
+Avoid unnecessarily frequent polling to limit API traffic. Transient errors do
+not cancel subsequent scheduled polls.
 
 The integration does not refresh immediately during Home Assistant startup; it waits for the next scheduled run.
 
@@ -94,6 +117,9 @@ The integration does not refresh immediately during Home Assistant startup; it w
 BWT softener consumption may not equal whole-house water consumption. It may only count softened-water branches and it is cloud/bucket based. For billing-grade or whole-house Energy data, a dedicated main water meter reader is still better.
 
 ## Development
+
+See the [API reference](docs/API.md) for OAuth, customer discovery, consumption
+queries, additional device fields, and API limits.
 
 Run tests with stdlib unittest:
 

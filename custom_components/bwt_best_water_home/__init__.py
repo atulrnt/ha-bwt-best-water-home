@@ -8,6 +8,7 @@ import time
 from functools import partial
 from typing import TYPE_CHECKING
 
+from .accumulator import WaterAccumulator
 from .api import BwtAuthError, BwtBestWaterHomeClient, ExecutorTransport
 from .auth_flow import exchange_bwt_refresh_token_sync, extract_token_data
 from .const import DEFAULT_CRON_SCHEDULE, DEFAULT_SCAN_INTERVAL_MINUTES, DEFAULT_TIME_ZONE, DOMAIN
@@ -41,6 +42,7 @@ class BwtRuntime:
         self.time_zone = entry.options.get("time_zone", entry.data.get("time_zone", DEFAULT_TIME_ZONE))
         self.scan_interval = dt.timedelta(minutes=entry.options.get("scan_interval", DEFAULT_SCAN_INTERVAL_MINUTES))
         self.cron_schedule = entry.options.get("cron_schedule", entry.data.get("cron_schedule", DEFAULT_CRON_SCHEDULE))
+        self.water_accumulator = WaterAccumulator()
         self.last_stats = None
         self.last_products = []
         self._refresh_listeners = []
