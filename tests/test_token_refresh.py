@@ -88,6 +88,9 @@ class RuntimeTokenRefreshTests(unittest.IsolatedAsyncioTestCase):
             async def get_device_stats(self, customer_id, product, *, time_zone):
                 return "stats"
 
+            async def get_skyline_status(self, customer_id, product_instance_id):
+                return "status"
+
         runtime.client = Client()
 
         await runtime.async_refresh_and_notify()
@@ -148,6 +151,9 @@ class RuntimeTokenRefreshTests(unittest.IsolatedAsyncioTestCase):
 
             async def get_device_stats(self, customer_id, product, *, time_zone):
                 return "stats"
+
+            async def get_skyline_status(self, customer_id, product_instance_id):
+                return "status"
 
         client = Client()
         runtime.client = client
