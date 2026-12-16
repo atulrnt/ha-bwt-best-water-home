@@ -51,6 +51,26 @@ class BwtDeviceStats:
 BwtSkylineStats = BwtDeviceStats
 
 
+@dataclass(frozen=True)
+class BwtSkylineStatus:
+    product_status: str | None = None
+    state_title: str | None = None
+    state_description: str | None = None
+    state_event: str | None = None
+    open_notifications: tuple[str, ...] = ()
+    standby_mode_active: bool | None = None
+    hardness_in: int | None = None
+    hardness_out: int | None = None
+    hardness_unit: str | None = None
+    capacity_l: int | None = None
+    regeneration_start: str | None = None
+    pressure_bar: int | None = None
+    resin_volume_l: int | None = None
+    tank_capacity_l: int | None = None
+    last_routine_maintenance: dt.datetime | None = None
+    last_expert_maintenance: dt.datetime | None = None
+
+
 class BwtTransport(Protocol):
     async def post_json(self, url: str, payload: dict[str, Any], headers: dict[str, str]) -> dict[str, Any]: ...
 
@@ -190,6 +210,69 @@ class BwtBestWaterHomeClient:
             ))
         return products
 
+    async def get_skyline_status(self, customer_id: str, product_instance_id: str) -> BwtSkylineStatus | None:
+        # No single-product query is known, so filter the product list.
+        query = """
+        query SkylineStatus {
+          userProfile {
+            myProducts { items {
+              productInstanceId
+              productShadow {
+                __typename
+                ... on SkylineShadow {
+                  configuration {
+                    correctedCapacity_l hourStartRegeneration minuteStartRegeneration
+                    inletWaterHardness outletWaterHardness waterHardnessUnit
+                    pressureProportional_bar totalCapacityOfTank_l volumeResin_l
+                  }
+                  lastRoutineMaintenance lastExpertMaintenance standbyModeActive
+                  overallState { productStatus sourceEventName eventDisplayTranslation { displayTitle displayDescription } }
+                  openNotifications { sourceEventName occurrence event { displayTitle } }
+                }
+              }
+            } }
+          }
+        }
+        """
+        data = await self._graphql(query, customer_id=customer_id)
+        items = (((data.get("data") or {}).get("userProfile") or {}).get("myProducts") or {}).get("items") or []
+        for item in items:
+            if item.get("productInstanceId") != product_instance_id:
+                continue
+            shadow = item.get("productShadow") or {}
+            if shadow.get("__typename") != "SkylineShadow":
+                return None
+            config = shadow.get("configuration") or {}
+            state = shadow.get("overallState") or {}
+            translation = state.get("eventDisplayTranslation") or {}
+            notifications = sorted(
+                (n for n in shadow.get("openNotifications") or [] if isinstance(n, dict)),
+                key=lambda n: str(n.get("occurrence") or ""),
+                reverse=True,
+            )
+            hour, minute = config.get("hourStartRegeneration"), config.get("minuteStartRegeneration")
+            return BwtSkylineStatus(
+                product_status=state.get("productStatus"),
+                state_title=translation.get("displayTitle"),
+                state_description=translation.get("displayDescription"),
+                state_event=state.get("sourceEventName"),
+                open_notifications=tuple(
+                    (n.get("event") or {}).get("displayTitle") or n.get("sourceEventName") or "?" for n in notifications
+                ),
+                standby_mode_active=shadow.get("standbyModeActive"),
+                hardness_in=config.get("inletWaterHardness"),
+                hardness_out=config.get("outletWaterHardness"),
+                hardness_unit=config.get("waterHardnessUnit"),
+                capacity_l=config.get("correctedCapacity_l"),
+                regeneration_start=f"{hour:02d}:{minute or 0:02d}" if isinstance(hour, int) else None,
+                pressure_bar=config.get("pressureProportional_bar"),
+                resin_volume_l=config.get("volumeResin_l"),
+                tank_capacity_l=config.get("totalCapacityOfTank_l"),
+                last_routine_maintenance=_parse_datetime(shadow.get("lastRoutineMaintenance")),
+                last_expert_maintenance=_parse_datetime(shadow.get("lastExpertMaintenance")),
+            )
+        return None
+
     async def get_device_stats(
         self,
         customer_id: str,
@@ -301,13 +384,22 @@ class BwtBestWaterHomeClient:
 
 
 def _parse_points(points: list[dict[str, Any]]) -> list[BwtDataPoint]:
-    parsed: list[BwtDataPoint] = []
-    for point in points:
-        raw_date = str(point["date"])
-        if raw_date.endswith("Z"):
-            raw_date = raw_date[:-1] + "+00:00"
-        parsed.append(BwtDataPoint(date=dt.datetime.fromisoformat(raw_date), value=float(point["value"])))
-    return parsed
+    return [BwtDataPoint(date=_parse_datetime(point["date"]), value=float(point["value"])) for point in points]
+
+
+def _parse_datetime(value: Any) -> dt.datetime | None:
+    if not value:
+        return None
+    raw = str(value)
+    if "." in raw:
+        # .NET sends 7 fractional digits; older Pythons accept at most 6.
+        head, _, tail = raw.partition(".")
+        digits = tail[: len(tail) - len(tail.lstrip("0123456789"))]
+        raw = f"{head}.{digits[:6]}{tail[len(digits):]}"
+    if raw.endswith("Z"):
+        raw = raw[:-1] + "+00:00"
+    parsed = dt.datetime.fromisoformat(raw)
+    return parsed if parsed.tzinfo else parsed.replace(tzinfo=dt.UTC)
 
 
 def _bucketed_stats_window(
