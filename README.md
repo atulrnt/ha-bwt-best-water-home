@@ -1,6 +1,10 @@
 # BWT Best Water Home for Home Assistant
 
+[![HACS](https://github.com/atulrnt/ha-bwt-best-water-home/actions/workflows/hacs.yml/badge.svg)](https://github.com/atulrnt/ha-bwt-best-water-home/actions/workflows/hacs.yml) [![Hassfest](https://github.com/atulrnt/ha-bwt-best-water-home/actions/workflows/hassfest.yml/badge.svg)](https://github.com/atulrnt/ha-bwt-best-water-home/actions/workflows/hassfest.yml)
+
 HACS custom integration for BWT Best Water Home / AIDU-backed water softeners such as **BWT My Perla Optimum**.
+
+![Demo: connecting a BWT account, the softener device and its sensors, and daily water use in the Energy dashboard](docs/images/demo.gif)
 
 This is an unofficial interoperability project. It does not include BWT application code or BWT-owned brand assets.
 
