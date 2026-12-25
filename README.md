@@ -4,6 +4,8 @@
 
 HACS custom integration for BWT Best Water Home / AIDU-backed water softeners such as **BWT My Perla Optimum**.
 
+![Demo: connecting a BWT account, the softener device and its sensors, and daily water use in the Energy dashboard](docs/images/demo.gif)
+
 This is an unofficial interoperability project. It does not include BWT application code or BWT-owned brand assets.
 
 It has been tested in Belgium with a My Perla Optimum water softener, there is no guarantees this integration works in other countries and/or with different water softeners.
