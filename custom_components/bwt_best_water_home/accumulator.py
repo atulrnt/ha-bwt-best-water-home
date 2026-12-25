@@ -6,6 +6,11 @@ from typing import Any, Iterable
 
 from .api import BwtDataPoint
 
+# A bucket is added once and never revised, so leave the cloud an hour after a
+# normal 24-hour day to receive late readings. A longer delay would make the
+# default 02:00 poll miss yesterday after the 23-hour spring DST day.
+BUCKET_CLOSE_DELAY = dt.timedelta(hours=25)
+
 
 @dataclass(frozen=True)
 class WaterAccumulatorState:
@@ -47,7 +52,7 @@ class WaterAccumulator:
         now: dt.datetime | None = None,
     ) -> WaterAccumulatorState:
         now = now or dt.datetime.now(dt.UTC)
-        closed_before = now - dt.timedelta(days=1)
+        closed_before = now - BUCKET_CLOSE_DELAY
         normalized: list[tuple[dt.datetime, float]] = []
         for point in points:
             if isinstance(point, BwtDataPoint):

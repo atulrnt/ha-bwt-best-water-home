@@ -1,5 +1,6 @@
 import datetime as dt
 import unittest
+from zoneinfo import ZoneInfo
 
 from custom_components.bwt_best_water_home.api import (
     BwtAuthError,
@@ -150,6 +151,45 @@ class AccumulatorTests(unittest.TestCase):
 
         self.assertEqual(result.total_l, 215)
         self.assertEqual(result.last_processed.isoformat(), "2026-05-28T22:00:00+00:00")
+
+    def test_late_consumption_is_counted_when_polled_just_after_midnight(self):
+        zone = ZoneInfo("Europe/Brussels")
+        start = dt.datetime(2026, 12, 10, tzinfo=zone).astimezone(dt.UTC)
+        for minute in (0, 5, 59):
+            with self.subTest(minute=minute):
+                acc = WaterAccumulator(1000, start - dt.timedelta(days=1))
+                early = acc.update_from_daily_litre_points(
+                    [(start, 260)], now=dt.datetime(2026, 12, 11, 0, minute, tzinfo=zone)
+                )
+                self.assertEqual(early.total_l, 1000)
+                self.assertEqual(early.last_processed, start - dt.timedelta(days=1))
+
+                # 40 L reached the cloud after the first poll.
+                late = acc.update_from_daily_litre_points(
+                    [(start, 300)], now=dt.datetime(2026, 12, 11, 1, 0, tzinfo=zone)
+                )
+                self.assertEqual(late.total_l, 1300)
+                self.assertEqual(late.last_processed, start)
+
+    def test_default_0200_poll_closes_yesterday_including_dst_changes(self):
+        zone = ZoneInfo("Europe/Brussels")
+        # Normal day, 23-hour day (spring), 25-hour day (autumn).
+        for day in (dt.date(2026, 12, 10), dt.date(2026, 3, 29), dt.date(2026, 10, 25)):
+            with self.subTest(day=day):
+                start = dt.datetime.combine(day, dt.time(), zone).astimezone(dt.UTC)
+                poll = dt.datetime.combine(day + dt.timedelta(days=1), dt.time(2), zone).astimezone(dt.UTC)
+                result = WaterAccumulator().update_from_daily_litre_points([(start, 80)], now=poll)
+                self.assertEqual(result.total_l, 80)
+
+    def test_state_saved_by_1_0_0_is_kept_when_its_last_bucket_is_within_the_grace_period(self):
+        # 1.0.0 could close yesterday at midnight; upgrading must neither drop nor re-add it.
+        saved = {"total_l": 1428.0, "last_processed": "2026-12-09T23:00:00+00:00"}
+        acc = WaterAccumulator.from_state(saved)
+        point = (dt.datetime(2026, 12, 9, 23, tzinfo=dt.UTC), 201)
+        for hour in (23, 24, 26):
+            now = dt.datetime(2026, 12, 10, tzinfo=dt.UTC) + dt.timedelta(hours=hour, minutes=5)
+            self.assertEqual(acc.update_from_daily_litre_points([point], now=now).total_l, 1428.0)
+        self.assertEqual(acc.as_state().last_processed.isoformat(), saved["last_processed"])
 
 
 if __name__ == "__main__":
