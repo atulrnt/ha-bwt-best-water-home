@@ -1,6 +1,9 @@
 {
   "domain": "bwt_best_water_home",
   "name": "BWT Best Water Home",
+  "categories": [
+    "water.water_treatment"
+  ],
   "codeowners": [
     "@atulrnt"
   ],
