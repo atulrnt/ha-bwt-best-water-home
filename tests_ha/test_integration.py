@@ -9,15 +9,23 @@ from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.data_entry_flow import FlowManagerIndexView
 from homeassistant.util import dt as dt_util
-from pytest_homeassistant_custom_component.common import (
-    MockConfigEntry,
-    async_fire_time_changed,
-    mock_restore_cache_with_extra_data,
-)
 
 from custom_components.bwt_best_water_home.const import DOMAIN
 
 from conftest import PRODUCT_ID
+
+try:
+    from pytest_homeassistant.common import (
+        MockConfigEntry,
+        async_fire_time_changed,
+        mock_restore_cache_with_extra_data,
+    )
+except ModuleNotFoundError:  # Home Assistant before 2026.11 needs the older plugin.
+    from pytest_homeassistant_custom_component.common import (
+        MockConfigEntry,
+        async_fire_time_changed,
+        mock_restore_cache_with_extra_data,
+    )
 
 
 def _entry(hass) -> MockConfigEntry:
