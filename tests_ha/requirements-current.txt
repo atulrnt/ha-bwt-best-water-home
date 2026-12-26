@@ -1,0 +1,4 @@
+# Home Assistant 2026.12.3. The package version follows Home Assistant's.
+pytest-homeassistant==2026.12.3
+# The version this Home Assistant release pins; newer ones break the test plugin.
+habluetooth==7.2.1
