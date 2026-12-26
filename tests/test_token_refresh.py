@@ -88,6 +88,9 @@ class RuntimeTokenRefreshTests(unittest.IsolatedAsyncioTestCase):
             async def get_device_stats(self, customer_id, product, *, time_zone):
                 return "stats"
 
+            async def get_skyline_status(self, customer_id, product_instance_id):
+                return "status"
+
         runtime.client = Client()
 
         await runtime.async_refresh_and_notify()
@@ -96,7 +99,10 @@ class RuntimeTokenRefreshTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(entry.data["access_token"], "new-access")
         self.assertEqual(entry.data["refresh_token"], "new-refresh")
         self.assertEqual(runtime.last_stats, "stats")
-        self.assertEqual(len(updated_entries), 1)
+        # Token refresh, then the device type is saved without losing the new tokens.
+        self.assertEqual(len(updated_entries), 2)
+        self.assertEqual(entry.data["shadow_type"], "PerlaShadow")
+        self.assertEqual(entry.data["refresh_token"], "new-refresh")
 
     async def test_auth_failure_refreshes_token_and_retries_once_before_reauth(self):
         init_module = importlib.import_module("custom_components.bwt_best_water_home.__init__")
@@ -148,6 +154,9 @@ class RuntimeTokenRefreshTests(unittest.IsolatedAsyncioTestCase):
 
             async def get_device_stats(self, customer_id, product, *, time_zone):
                 return "stats"
+
+            async def get_skyline_status(self, customer_id, product_instance_id):
+                return "status"
 
         client = Client()
         runtime.client = client

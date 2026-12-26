@@ -283,8 +283,38 @@ class OptionsFlowCompatibilityTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("expires_at", data)
         self.assertEqual(data["customer_id"], "new-customer")
         self.assertEqual(data["product_instance_id"], "new-product")
+        self.assertEqual(data["shadow_type"], "SkylineShadow")
         self.assertEqual(data["time_zone"], "Europe/Amsterdam")
         self.assertEqual(reloaded, ["entry-1"])
+
+    async def test_user_flow_saves_device_type(self):
+        config_flow = importlib.import_module("custom_components.bwt_best_water_home.config_flow")
+
+        class Hass:
+            async def async_add_executor_job(self, func, *args):
+                return func(*args)
+
+        class Client:
+            def __init__(self, token, transport):
+                pass
+
+            async def get_customer_id(self):
+                return "customer-1"
+
+            async def get_products(self, customer_id):
+                return [types.SimpleNamespace(product_instance_id="product-1", name="Softener", shadow_type="SkylineShadow")]
+
+        config_flow.BwtBestWaterHomeClient = Client
+        config_flow.ExecutorTransport = lambda hass: object()
+        config_flow.extract_authorization_code = lambda pasted, expected_state=None: "auth-code"
+        config_flow.exchange_bwt_authorization_code_sync = lambda *, code, code_verifier: {"access_token": "token", "expires_in": 3600}
+
+        flow = config_flow.BwtConfigFlow()
+        flow.hass = Hass()
+        result = await flow.async_step_user({"callback_url": "com.bwt.home.app://signin?code=auth-code&state=x"})
+
+        self.assertEqual(result["type"], "create_entry")
+        self.assertEqual(result["data"]["shadow_type"], "SkylineShadow")
 
 
 if __name__ == "__main__":

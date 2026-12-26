@@ -46,6 +46,16 @@ The BWT API currently appears to provide bucketed consumption values, not a true
 - `sensor.<device>_daily_salt`
   - latest daily BWT salt bucket in grams
 
+Devices reported as `SkylineShadow` (this includes a tested My Perla Optimum) also get status sensors, read from the product shadow on each scheduled refresh:
+
+- Status (`Ok`, `Warning`, `Error`, `Offline`, `NotSet`; title, open notifications and standby mode in attributes)
+- Last routine maintenance and last expert maintenance (timestamps)
+- Diagnostic: water hardness in and out, softening capacity, regeneration start time, water pressure setting
+
+The diagnostic values are installer settings from the device configuration, not live measurements. The BWT cloud does not expose salt level, remaining capacity, last regeneration or live pressure for these devices.
+
+The device type is saved when the integration is set up or reconfigured, so the status sensors are created at setup. Entries created before this version learn the type on their first successful refresh. If the status query fails, the status sensors keep their previous values, also right after a restart, and the water sensors keep working. With the default daily schedule, alerts can be up to a day late.
+
 ## Installation via HACS custom repository
 
 1. In HACS: **Integrations → ⋮ → Custom repositories**.
@@ -91,7 +101,9 @@ Default schedule:
 
 This means once per day at 02:00 in the configured IANA time zone, defaulting to `Europe/Brussels`. You can configure another standard five-field cron expression if needed, but conservative polling is recommended to avoid unnecessary BWT API calls and rate-limit/session issues.
 
-The integration does not refresh immediately during Home Assistant startup; it waits for the next scheduled run.
+The integration does not refresh immediately during Home Assistant startup; it waits for the next scheduled run. Until then, every sensor shows the value saved before the restart instead of unknown. Use **Force data polling** for fresh data.
+
+If a fetch fails, the sensors keep their last values and the next scheduled run still happens. `sensor.<device>_last_successful_refresh` shows when data last came in.
 
 ## Accuracy warning
 

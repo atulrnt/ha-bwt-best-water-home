@@ -42,6 +42,11 @@ class BwtRuntime:
         self.scan_interval = dt.timedelta(minutes=entry.options.get("scan_interval", DEFAULT_SCAN_INTERVAL_MINUTES))
         self.cron_schedule = entry.options.get("cron_schedule", entry.data.get("cron_schedule", DEFAULT_CRON_SCHEDULE))
         self.last_stats = None
+        self.last_status = None
+        self.last_success: dt.datetime | None = None
+        self.last_status_success: dt.datetime | None = None
+        # Saved in the entry so the platform knows the device type at setup without a fetch.
+        self.shadow_type: str | None = entry.data.get("shadow_type")
         self.last_products = []
         self._refresh_listeners = []
         self._refresh_lock = asyncio.Lock()
@@ -76,6 +81,18 @@ class BwtRuntime:
         if selected_product is None:
             selected_product = self.last_products[0]
         self.last_stats = await self.client.get_device_stats(self.customer_id, selected_product, time_zone=self.time_zone)
+        self.shadow_type = selected_product.shadow_type
+        if selected_product.shadow_type != "SkylineShadow":
+            self.last_status = None
+        else:
+            try:
+                self.last_status = await self.client.get_skyline_status(self.customer_id, selected_product.product_instance_id)
+                self.last_status_success = dt.datetime.now(dt.UTC)
+            except Exception:  # noqa: BLE001
+                # Includes auth errors: the water query just succeeded with the same token.
+                # Status fields are app-internal; keep the previous status.
+                _LOGGER.warning("BWT status refresh failed", exc_info=True)
+        self.last_success = dt.datetime.now(dt.UTC)
         self._ready.set()
 
     async def async_refresh_and_notify(self) -> None:
@@ -91,6 +108,8 @@ class BwtRuntime:
                 else:
                     await self._async_start_reauth()
                     raise
+            if self.shadow_type and self.entry.data.get("shadow_type") != self.shadow_type:
+                self.hass.config_entries.async_update_entry(self.entry, data={**self.entry.data, "shadow_type": self.shadow_type})
             for listener in tuple(self._refresh_listeners):
                 listener()
 

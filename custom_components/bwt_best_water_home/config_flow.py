@@ -76,6 +76,7 @@ class BwtConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                             CONF_ACCESS_TOKEN: token,
                             "customer_id": customer_id,
                             "product_instance_id": product.product_instance_id,
+                            "shadow_type": product.shadow_type,
                             "time_zone": user_input.get("time_zone") or DEFAULT_TIME_ZONE,
                         })
                         return self.async_create_entry(
@@ -137,6 +138,7 @@ class BwtConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                         CONF_ACCESS_TOKEN: token,
                         "customer_id": validation["customer_id"],
                         "product_instance_id": product.product_instance_id,
+                        "shadow_type": product.shadow_type,
                         "time_zone": user_input.get("time_zone") or entry.data.get("time_zone", DEFAULT_TIME_ZONE),
                     })
                     self.hass.config_entries.async_update_entry(entry, title=product.name or NAME, data=data)
