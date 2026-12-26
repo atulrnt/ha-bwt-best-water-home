@@ -54,7 +54,7 @@ Devices reported as `SkylineShadow` (this includes a tested My Perla Optimum) al
 
 The diagnostic values are installer settings from the device configuration, not live measurements. The BWT cloud does not expose salt level, remaining capacity, last regeneration or live pressure for these devices.
 
-If the status query fails, these sensors show unknown and the water sensors keep working. With the default daily schedule, alerts can be up to a day late.
+The status sensors are added once the device type is known: at setup if it was saved before, otherwise after the first successful refresh. If the status query fails, they keep their previous values and the water sensors keep working. With the default daily schedule, alerts can be up to a day late.
 
 ## Installation via HACS custom repository
 
@@ -101,7 +101,7 @@ Default schedule:
 
 This means once per day at 02:00 in the configured IANA time zone, defaulting to `Europe/Brussels`. You can configure another standard five-field cron expression if needed, but conservative polling is recommended to avoid unnecessary BWT API calls and rate-limit/session issues.
 
-The integration also fetches once in the background when it starts, so values are fresh after a restart. Until that fetch finishes, every sensor shows its last saved value instead of unknown.
+The integration does not refresh immediately during Home Assistant startup; it waits for the next scheduled run. Until then, every sensor shows the value saved before the restart instead of unknown. Use **Force data polling** for fresh data.
 
 If a fetch fails, the sensors keep their last values and the next scheduled run still happens. `sensor.<device>_last_successful_refresh` shows when data last came in.
 

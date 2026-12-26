@@ -44,6 +44,8 @@ class BwtRuntime:
         self.last_stats = None
         self.last_status = None
         self.last_success: dt.datetime | None = None
+        # Saved in the entry so the platform knows the device type at setup without a fetch.
+        self.shadow_type: str | None = entry.data.get("shadow_type")
         self.last_products = []
         self._refresh_listeners = []
         self._refresh_lock = asyncio.Lock()
@@ -78,16 +80,15 @@ class BwtRuntime:
         if selected_product is None:
             selected_product = self.last_products[0]
         self.last_stats = await self.client.get_device_stats(self.customer_id, selected_product, time_zone=self.time_zone)
+        self.shadow_type = selected_product.shadow_type
         if selected_product.shadow_type != "SkylineShadow":
             self.last_status = None
         else:
             try:
                 self.last_status = await self.client.get_skyline_status(self.customer_id, selected_product.product_instance_id)
-            except BwtAuthError:
-                raise
             except Exception:  # noqa: BLE001
-                # Status fields are app-internal and may change; never let them break the
-                # water sensors. The previous status stays in place.
+                # Includes auth errors: the water query just succeeded with the same token.
+                # Status fields are app-internal; keep the previous status.
                 _LOGGER.warning("BWT status refresh failed", exc_info=True)
         self.last_success = dt.datetime.now(dt.UTC)
         self._ready.set()
@@ -105,6 +106,8 @@ class BwtRuntime:
                 else:
                     await self._async_start_reauth()
                     raise
+            if self.shadow_type and self.entry.data.get("shadow_type") != self.shadow_type:
+                self.hass.config_entries.async_update_entry(self.entry, data={**self.entry.data, "shadow_type": self.shadow_type})
             for listener in tuple(self._refresh_listeners):
                 listener()
 
@@ -165,17 +168,7 @@ async def async_setup_entry(hass: "HomeAssistant", entry: "ConfigEntry") -> bool
     runtime = BwtRuntime(hass, entry)
     hass.data.setdefault(DOMAIN, {})[entry.entry_id] = runtime
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
-    # Fetch once now instead of waiting for the next cron run; in the background
-    # so a slow or failing BWT cloud does not delay Home Assistant startup.
-    entry.async_create_background_task(hass, _async_initial_refresh(runtime), f"{DOMAIN} initial refresh")
     return True
-
-
-async def _async_initial_refresh(runtime: BwtRuntime) -> None:
-    try:
-        await runtime.async_refresh_and_notify()
-    except Exception:  # noqa: BLE001
-        _LOGGER.warning("BWT initial refresh failed; keeping restored values until the next scheduled run", exc_info=True)
 
 
 async def async_unload_entry(hass: "HomeAssistant", entry: "ConfigEntry") -> bool:

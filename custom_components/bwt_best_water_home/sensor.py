@@ -29,9 +29,23 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_e
         BwtDailyWaterSensor(runtime, entry),
         BwtDailySaltSensor(runtime, entry),
         BwtLastRefreshSensor(runtime, entry),
-        *(BwtStatusSensor(runtime, entry, description) for description in STATUS_SENSORS),
     ]
     async_add_entities(entities)
+
+    status_added = False
+
+    def _add_status_sensors_for_skyline() -> None:
+        # Status fields exist only on SkylineShadow; the type is known from the saved
+        # entry, or else after the first successful refresh.
+        nonlocal status_added
+        if status_added or runtime.shadow_type != "SkylineShadow":
+            return
+        status_added = True
+        status_sensors = [BwtStatusSensor(runtime, entry, description) for description in STATUS_SENSORS]
+        entities.extend(status_sensors)
+        async_add_entities(status_sensors)
+
+    _add_status_sensors_for_skyline()
 
     remove_scheduled_refresh = None
 
@@ -56,6 +70,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_e
         return async_track_point_in_time(hass, _scheduled_refresh, next_run)
 
     def _write_entity_states() -> None:
+        _add_status_sensors_for_skyline()
         for entity in entities:
             if entity.hass is not None:
                 entity.async_write_ha_state()
@@ -67,7 +82,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_e
 
 
 class BwtBaseSensor(RestoreSensor):
-    """Shows live data once a refresh succeeded, else the state saved before the restart."""
+    """Shows the state saved before the restart until the first successful refresh, then live data."""
 
     _attr_has_entity_name = True
 
@@ -108,17 +123,27 @@ class BwtBaseSensor(RestoreSensor):
     def _live_attributes(self) -> dict[str, Any] | None:
         return None
 
+    def _show_restored(self) -> bool:
+        # After a successful refresh, missing data means unknown, never an older saved value.
+        return not self._has_live_data() and self.runtime.last_success is None
+
     @property
     def native_value(self):
-        return self._live_value() if self._has_live_data() else self._restored_value
+        if self._has_live_data():
+            return self._live_value()
+        return self._restored_value if self._show_restored() else None
 
     @property
     def native_unit_of_measurement(self):
-        return self._live_unit() if self._has_live_data() else (self._restored_unit or self._live_unit())
+        if self._show_restored():
+            return self._restored_unit or self._live_unit()
+        return self._live_unit()
 
     @property
     def extra_state_attributes(self):
-        return self._live_attributes() if self._has_live_data() else self._restored_attributes
+        if self._has_live_data():
+            return self._live_attributes()
+        return self._restored_attributes if self._show_restored() else None
 
 
 class BwtWaterTotalSensor(BwtBaseSensor):

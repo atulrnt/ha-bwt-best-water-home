@@ -127,7 +127,7 @@ class SensorMetadataTests(unittest.TestCase):
         sensor_module = importlib.import_module("custom_components.bwt_best_water_home.sensor")
         from custom_components.bwt_best_water_home.api import BwtSkylineStatus
 
-        runtime = types.SimpleNamespace(product_id="p", product_name="Perla", last_status=None)
+        runtime = self._runtime()
         entry = types.SimpleNamespace(entry_id="e", title="Perla")
         sensors = {d.key: sensor_module.BwtStatusSensor(runtime, entry, d) for d in sensor_module.STATUS_SENSORS}
 
@@ -220,7 +220,7 @@ class SensorMetadataTests(unittest.TestCase):
         class Runtime:
             product_id = "p"
             product_name = "Perla"
-            last_stats = last_status = last_success = None
+            last_stats = last_status = last_success = shadow_type = None
             time_zone = "UTC"
             cron_schedule = "0 2 * * *"
 
@@ -242,6 +242,59 @@ class SensorMetadataTests(unittest.TestCase):
             self.assertEqual(len(self.scheduled), 2)
 
         asyncio.run(run())
+
+
+    def test_empty_data_after_a_successful_refresh_is_unknown_not_restored(self):
+        sensor_module = importlib.import_module("custom_components.bwt_best_water_home.sensor")
+        from custom_components.bwt_best_water_home.api import BwtDataPoint, BwtDeviceStats
+
+        runtime = self._runtime()
+        entry = types.SimpleNamespace(entry_id="e", title="Perla")
+        daily = sensor_module.BwtDailyWaterSensor(runtime, entry)
+        self._restore(daily, value=120.0)
+        self.assertEqual(daily.native_value, 120.0)
+
+        runtime.last_success = dt.datetime(2026, 12, 26, 2, 0, tzinfo=dt.UTC)
+        runtime.last_stats = BwtDeviceStats("Litre", [BwtDataPoint(dt.datetime(2026, 12, 25, tzinfo=dt.UTC), 250.0)], "Gram", [])
+        self.assertEqual(daily.native_value, 250.0)
+
+        runtime.last_stats = BwtDeviceStats("Litre", [], "Gram", [])
+        self.assertIsNone(daily.native_value)
+
+        status = sensor_module.BwtStatusSensor(runtime, entry, sensor_module.STATUS_SENSORS[0])
+        self._restore(status, value="Ok", attributes={"title": "Fine"})
+        self.assertIsNone(status.native_value)
+        self.assertIsNone(status.extra_state_attributes)
+
+    def _setup(self, runtime, entry_data=None):
+        sensor_module = importlib.import_module("custom_components.bwt_best_water_home.sensor")
+        added, listeners = [], []
+        runtime.add_refresh_listener = lambda listener: listeners.append(listener) or (lambda: None)
+        entry = types.SimpleNamespace(entry_id="e", title="Perla", data=entry_data or {}, async_on_unload=lambda f: None)
+        hass = types.SimpleNamespace(data={"bwt_best_water_home": {"e": runtime}})
+        asyncio.run(sensor_module.async_setup_entry(hass, entry, lambda entities: added.extend(entities)))
+        return sensor_module, added, listeners
+
+    def test_status_sensors_only_for_skyline(self):
+        runtime = self._runtime(shadow_type=None, time_zone="UTC", cron_schedule="0 2 * * *")
+        sensor_module, added, listeners = self._setup(runtime)
+        self.assertFalse(any(isinstance(e, sensor_module.BwtStatusSensor) for e in added))
+
+        runtime.shadow_type = "PerlaShadow"
+        listeners[0]()
+        self.assertFalse(any(isinstance(e, sensor_module.BwtStatusSensor) for e in added))
+
+        runtime.shadow_type = "SkylineShadow"
+        listeners[0]()
+        listeners[0]()
+        status = [e for e in added if isinstance(e, sensor_module.BwtStatusSensor)]
+        self.assertEqual(len(status), len(sensor_module.STATUS_SENSORS))
+
+    def test_status_sensors_added_at_setup_when_skyline_was_saved(self):
+        runtime = self._runtime(shadow_type="SkylineShadow", time_zone="UTC", cron_schedule="0 2 * * *")
+        sensor_module, added, _ = self._setup(runtime)
+        status = [e for e in added if isinstance(e, sensor_module.BwtStatusSensor)]
+        self.assertEqual(len(status), len(sensor_module.STATUS_SENSORS))
 
 
 if __name__ == "__main__":

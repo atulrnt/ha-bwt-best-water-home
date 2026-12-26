@@ -129,6 +129,16 @@ class RuntimeStatusTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(runtime.last_status, "old")
             self.assertIsNotNone(runtime.last_success)
 
+    async def test_status_auth_error_is_treated_like_other_status_failures(self):
+        from custom_components.bwt_best_water_home.api import BwtAuthError
+
+        with self.assertLogs("custom_components.bwt_best_water_home", "WARNING"):
+            runtime = await self._refresh(BwtAuthError("status rejected"))
+        self.assertEqual(runtime.last_stats, "stats")
+        self.assertEqual(runtime.last_status, "old")
+        self.assertIsNotNone(runtime.last_success)
+        self.assertEqual(runtime.shadow_type, "SkylineShadow")
+
     async def test_failed_stats_keep_previous_data(self):
         from custom_components.bwt_best_water_home import BwtRuntime
 
@@ -143,22 +153,6 @@ class RuntimeStatusTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(BwtApiError):
             await runtime.async_refresh()
         self.assertEqual((runtime.last_stats, runtime.last_status, runtime.last_success), ("stats", "status", "earlier"))
-
-
-class InitialRefreshTests(unittest.IsolatedAsyncioTestCase):
-    async def test_initial_refresh_runs_and_swallows_failures(self):
-        from custom_components.bwt_best_water_home import _async_initial_refresh
-
-        calls = []
-
-        class Runtime:
-            async def async_refresh_and_notify(self):
-                calls.append(1)
-                raise BwtApiError("BWT down")
-
-        with self.assertLogs("custom_components.bwt_best_water_home", "WARNING"):
-            await _async_initial_refresh(Runtime())
-        self.assertEqual(calls, [1])
 
 
 if __name__ == "__main__":
