@@ -54,7 +54,7 @@ Devices reported as `SkylineShadow` (this includes a tested My Perla Optimum) al
 
 The diagnostic values are installer settings from the device configuration, not live measurements. The BWT cloud does not expose salt level, remaining capacity, last regeneration or live pressure for these devices.
 
-The status sensors are added once the device type is known: at setup if it was saved before, otherwise after the first successful refresh. If the status query fails, they keep their previous values and the water sensors keep working. With the default daily schedule, alerts can be up to a day late.
+The device type is saved when the integration is set up or reconfigured, so the status sensors are created at setup. Entries created before this version learn the type on their first successful refresh. If the status query fails, the status sensors keep their previous values, also right after a restart, and the water sensors keep working. With the default daily schedule, alerts can be up to a day late.
 
 ## Installation via HACS custom repository
 

@@ -123,9 +123,12 @@ class BwtBaseSensor(RestoreSensor):
     def _live_attributes(self) -> dict[str, Any] | None:
         return None
 
+    def _refreshed(self) -> bool:
+        return self.runtime.last_success is not None
+
     def _show_restored(self) -> bool:
         # After a successful refresh, missing data means unknown, never an older saved value.
-        return not self._has_live_data() and self.runtime.last_success is None
+        return not self._has_live_data() and not self._refreshed()
 
     @property
     def native_value(self):
@@ -320,6 +323,10 @@ class BwtStatusSensor(BwtBaseSensor):
             return None
         keys = self.description.attributes(BwtSkylineStatus())
         return {key: attributes.get(key) for key in keys}
+
+    # Status comes from its own query, so keep the restored values until that query succeeds.
+    def _refreshed(self) -> bool:
+        return self.runtime.last_status_success is not None
 
     def _has_live_data(self) -> bool:
         return self.runtime.last_status is not None

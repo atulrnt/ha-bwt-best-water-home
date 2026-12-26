@@ -108,6 +108,7 @@ class RuntimeStatusTests(unittest.IsolatedAsyncioTestCase):
         runtime.product_id = "sky-1"
         runtime.time_zone = "UTC"
         runtime.last_status = "old"
+        runtime.last_status_success = None
         runtime._ready = asyncio.Event()
         await runtime.async_refresh()
         return runtime
@@ -116,6 +117,7 @@ class RuntimeStatusTests(unittest.IsolatedAsyncioTestCase):
         runtime = await self._refresh("status")
         self.assertEqual(runtime.last_stats, "stats")
         self.assertEqual(runtime.last_status, "status")
+        self.assertIsNotNone(runtime.last_status_success)
 
     async def test_status_not_requested_for_other_shadow(self):
         runtime = await self._refresh("status", shadow_type="PerlaShadow")
@@ -128,6 +130,7 @@ class RuntimeStatusTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(runtime.last_stats, "stats")
             self.assertEqual(runtime.last_status, "old")
             self.assertIsNotNone(runtime.last_success)
+            self.assertIsNone(runtime.last_status_success)
 
     async def test_status_auth_error_is_treated_like_other_status_failures(self):
         from custom_components.bwt_best_water_home.api import BwtAuthError

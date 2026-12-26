@@ -150,7 +150,10 @@ class SensorMetadataTests(unittest.TestCase):
         self.assertEqual(sensors["status"]._attr_unique_id, "e_status")
 
     def _runtime(self, **kwargs):
-        values = {"product_id": "p", "product_name": "Perla", "last_stats": None, "last_status": None, "last_success": None}
+        values = {
+            "product_id": "p", "product_name": "Perla", "last_stats": None, "last_status": None,
+            "last_success": None, "last_status_success": None,
+        }
         values.update(kwargs)
         return types.SimpleNamespace(**values)
 
@@ -261,8 +264,22 @@ class SensorMetadataTests(unittest.TestCase):
         runtime.last_stats = BwtDeviceStats("Litre", [], "Gram", [])
         self.assertIsNone(daily.native_value)
 
+
+    def test_status_keeps_restored_values_until_a_status_query_succeeds(self):
+        sensor_module = importlib.import_module("custom_components.bwt_best_water_home.sensor")
+
+        runtime = self._runtime()
+        entry = types.SimpleNamespace(entry_id="e", title="Perla")
         status = sensor_module.BwtStatusSensor(runtime, entry, sensor_module.STATUS_SENSORS[0])
         self._restore(status, value="Ok", attributes={"title": "Fine"})
+
+        # Restart, then a refresh where water succeeds but the status query fails.
+        runtime.last_success = dt.datetime(2026, 12, 26, 2, 0, tzinfo=dt.UTC)
+        self.assertEqual(status.native_value, "Ok")
+        self.assertEqual(status.extra_state_attributes["title"], "Fine")
+
+        # Once a status query has succeeded, missing status data is unknown.
+        runtime.last_status_success = dt.datetime(2026, 12, 26, 2, 0, tzinfo=dt.UTC)
         self.assertIsNone(status.native_value)
         self.assertIsNone(status.extra_state_attributes)
 

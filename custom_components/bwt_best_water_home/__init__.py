@@ -44,6 +44,7 @@ class BwtRuntime:
         self.last_stats = None
         self.last_status = None
         self.last_success: dt.datetime | None = None
+        self.last_status_success: dt.datetime | None = None
         # Saved in the entry so the platform knows the device type at setup without a fetch.
         self.shadow_type: str | None = entry.data.get("shadow_type")
         self.last_products = []
@@ -86,6 +87,7 @@ class BwtRuntime:
         else:
             try:
                 self.last_status = await self.client.get_skyline_status(self.customer_id, selected_product.product_instance_id)
+                self.last_status_success = dt.datetime.now(dt.UTC)
             except Exception:  # noqa: BLE001
                 # Includes auth errors: the water query just succeeded with the same token.
                 # Status fields are app-internal; keep the previous status.
