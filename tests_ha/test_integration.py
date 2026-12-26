@@ -3,6 +3,7 @@ from __future__ import annotations
 import datetime as dt
 from unittest.mock import patch
 
+import pytest
 from homeassistant import config_entries
 from homeassistant.core import State
 from homeassistant.data_entry_flow import FlowResultType
@@ -26,6 +27,10 @@ except ModuleNotFoundError:  # Home Assistant before 2026.11 needs the older plu
         async_fire_time_changed,
         mock_restore_cache_with_extra_data,
     )
+
+
+# Noon, so that yesterday's bucket is always old enough to be counted.
+pytestmark = pytest.mark.freeze_time("2026-06-15 12:00:00+00:00")
 
 
 def _entry(hass) -> MockConfigEntry:
@@ -77,12 +82,13 @@ async def test_setup_waits_for_a_refresh_then_shows_data(hass, bwt_cloud):
     await _press_refresh(hass, entry)
 
     total = _state(hass, entry, "sensor", "water_total")
-    assert float(total.state) == 0.3  # the open bucket is not counted
+    assert float(total.state) == 0.6  # three finished days
     assert total.attributes["device_class"] == "water"
     assert total.attributes["state_class"] == "total_increasing"
     assert total.attributes["unit_of_measurement"] == "m\u00b3"
-    assert float(_state(hass, entry, "sensor", "daily_water").state) == 50
-    assert float(_state(hass, entry, "sensor", "daily_salt").state) == 5
+    # The daily sensors show yesterday, never today's partial value.
+    assert float(_state(hass, entry, "sensor", "daily_water").state) == 300
+    assert float(_state(hass, entry, "sensor", "daily_salt").state) == 30
     assert _state(hass, entry, "sensor", "status").state == "Ok"
     assert float(_state(hass, entry, "sensor", "hardness_in").state) == 30
 
@@ -100,7 +106,7 @@ async def test_total_saved_before_a_restart_is_kept(hass, bwt_cloud):
 
     await _press_refresh(hass, entry)
 
-    assert float(_state(hass, entry, "sensor", "water_total").state) == 1.8
+    assert float(_state(hass, entry, "sensor", "water_total").state) == 2.1
 
 
 async def test_schedule_polls_until_the_entry_is_unloaded(hass, bwt_cloud):

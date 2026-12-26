@@ -20,14 +20,18 @@ def _enable_custom_integrations(enable_custom_integrations):
     """Let Home Assistant load the integration from custom_components/."""
 
 
-def _series(unit: str, values: list[float]) -> dict:
-    """Two closed daily buckets, then today's still open one."""
+def _series(unit: str, values: list[float], period: dict) -> dict:
+    """Daily buckets from three days ago to today, limited like BWT to the requested period."""
     today = dt.datetime.now(dt.UTC).replace(hour=0, minute=0, second=0, microsecond=0)
+    first = dt.datetime.fromisoformat(period["fromDate"])
+    last = dt.datetime.fromisoformat(period["untilDate"])
+    dates = [today - dt.timedelta(days=age) for age in (3, 2, 1, 0)]
     return {
         "measurementUnit": unit,
         "dataPoints": [
-            {"date": (today - dt.timedelta(days=age)).isoformat(), "value": value}
-            for age, value in zip((3, 2, 0), values)
+            {"date": date.isoformat(), "value": value}
+            for date, value in zip(dates, values)
+            if first <= date <= last
         ],
     }
 
@@ -50,7 +54,11 @@ def bwt_cloud():
         if operation == "UserProfileProducts":
             return _products({"__typename": "SkylineShadow"})
         if operation == "SkylineStats":
-            return {"data": {"water": _series("Liter", [100, 200, 50]), "salt": _series("Gram", [10, 20, 5])}}
+            period = payload["variables"]
+            return {"data": {
+                "water": _series("Liter", [100, 200, 300, 50], period),
+                "salt": _series("Gram", [10, 20, 30, 5], period),
+            }}
         if operation == "SkylineStatus":
             return _products({
                 "__typename": "SkylineShadow",
