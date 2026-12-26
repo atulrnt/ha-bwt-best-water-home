@@ -1,0 +1,5 @@
+# Home Assistant 2024.8.0, the minimum declared in hacs.json.
+pytest-homeassistant-custom-component==0.13.152
+# Newer releases break this Home Assistant version at import time.
+josepy<2
+pycares<5

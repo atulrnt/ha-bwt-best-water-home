@@ -122,3 +122,10 @@ Syntax check:
 ```bash
 python3 -m compileall -q custom_components tests
 ```
+
+`tests_ha/` runs the integration inside a real Home Assistant, with a fake BWT cloud. CI runs it on the minimum version from `hacs.json` (Python 3.12) and on a recent one (Python 3.14). Use one virtual environment per version:
+
+```bash
+pip install -r tests_ha/requirements-current.txt   # or requirements-minimum.txt
+pytest tests_ha
+```
