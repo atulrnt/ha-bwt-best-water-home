@@ -42,8 +42,8 @@ class BwtClientTests(unittest.IsolatedAsyncioTestCase):
             return original_window(now=now, **kwargs)
 
         with patch("custom_components.bwt_best_water_home.api._bucketed_stats_window", side_effect=fixed_window):
-            daily = await client.get_skyline_stats("customer", "product", time_zone="Europe/Brussels")
-            hourly = await client.get_skyline_stats("customer", "product", time_zone="Europe/Brussels", resolution="Hour")
+            daily = await client.get_skyline_stats("customer", "product", time_zone=ZoneInfo("Europe/Brussels"))
+            hourly = await client.get_skyline_stats("customer", "product", time_zone=ZoneInfo("Europe/Brussels"), resolution="Hour")
         day_vars, hour_vars = [call[1]["variables"] for call in transport.calls]
         self.assertEqual(day_vars["untilDate"], "2026-12-05T23:34:00.000Z")
         self.assertEqual(day_vars["ianaTimeZone"], "Europe/Brussels")
@@ -60,7 +60,7 @@ class BwtClientTests(unittest.IsolatedAsyncioTestCase):
     def test_hourly_window_is_48_hours_at_midnight_and_across_dst(self):
         for date in ("2026-12-06T00:00:00+00:00", "2026-10-25T02:15:00+00:00", "2026-03-29T02:15:00+00:00"):
             now = dt.datetime.fromisoformat(date)
-            start, end = _bucketed_stats_window(time_zone="Europe/Brussels", now=now, resolution="Hour")
+            start, end = _bucketed_stats_window(time_zone=ZoneInfo("Europe/Brussels"), now=now, resolution="Hour")
             self.assertEqual(end - start, dt.timedelta(hours=48, milliseconds=-1))
             self.assertEqual(start.minute, 0)
             self.assertLess(end, now.replace(minute=0))
@@ -95,7 +95,7 @@ class BwtClientTests(unittest.IsolatedAsyncioTestCase):
 
         customer_id = await client.get_customer_id()
         products = await client.get_products(customer_id)
-        stats = await client.get_device_stats(customer_id, products[0])
+        stats = await client.get_device_stats(customer_id, products[0], time_zone=ZoneInfo(products[0].time_zone))
 
         self.assertEqual(customer_id, "cust-1")
         self.assertEqual(products[0].product_instance_id, "pid-1")
@@ -116,7 +116,7 @@ class BwtClientTests(unittest.IsolatedAsyncioTestCase):
         client = BwtBestWaterHomeClient("access-token", transport=transport)
         product = type("Product", (), {"product_instance_id": "perla-1", "shadow_type": "PerlaShadow"})()
 
-        stats = await client.get_device_stats("cust-1", product, time_zone="Europe/Brussels")
+        stats = await client.get_device_stats("cust-1", product, time_zone=ZoneInfo("Europe/Brussels"))
 
         payload = transport.calls[0][1]
         query = payload["query"]
@@ -159,7 +159,7 @@ class BwtClientTests(unittest.IsolatedAsyncioTestCase):
     def test_stats_window_matches_app_closed_daily_range(self):
         now = dt.datetime(2026, 6, 4, 12, 34, 56, tzinfo=dt.UTC)
 
-        from_date, until_date = _bucketed_stats_window(days=7, time_zone="Europe/Brussels", now=now)
+        from_date, until_date = _bucketed_stats_window(days=7, time_zone=ZoneInfo("Europe/Brussels"), now=now)
 
         self.assertEqual(_format_graphql_datetime(from_date), "2026-05-27T22:00:00.000Z")
         self.assertEqual(_format_graphql_datetime(until_date), "2026-06-03T21:59:59.999Z")
@@ -167,7 +167,7 @@ class BwtClientTests(unittest.IsolatedAsyncioTestCase):
     def test_perla_app_window_uses_utc(self):
         now = dt.datetime(2026, 6, 4, 12, 34, 56, tzinfo=dt.UTC)
 
-        from_date, until_date = _bucketed_stats_window(days=7, time_zone="UTC", now=now)
+        from_date, until_date = _bucketed_stats_window(days=7, time_zone=dt.UTC, now=now)
 
         self.assertEqual(_format_graphql_datetime(from_date), "2026-05-28T00:00:00.000Z")
         self.assertEqual(_format_graphql_datetime(until_date), "2026-06-03T23:59:59.999Z")

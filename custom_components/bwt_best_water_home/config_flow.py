@@ -20,6 +20,7 @@ from .auth_flow import (
 )
 from .const import BWT_REDIRECT_URI, DEFAULT_CRON_SCHEDULE, DEFAULT_TIME_ZONE, DOMAIN, NAME
 from .cron_schedule import validate_cron_string
+from .time_zone import async_get_zone
 
 
 _LOGGER = logging.getLogger(__name__)
@@ -29,6 +30,15 @@ def _clean_data(data: dict) -> dict:
     """Drop empty optional token fields before writing config entry data."""
 
     return {key: value for key, value in data.items() if value is not None}
+
+
+async def _async_time_zone_from_input(user_input: dict, default: str, errors: dict) -> str:
+    """Return the submitted time zone, or the default if left blank."""
+
+    time_zone = (user_input.get("time_zone") or "").strip() or default
+    if await async_get_zone(time_zone) is None:
+        errors["time_zone"] = "invalid_time_zone"
+    return time_zone
 
 
 class BwtConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
@@ -48,7 +58,9 @@ class BwtConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     async def async_step_user(self, user_input=None):
         errors = {}
         if user_input is not None:
-            token_data = await self._async_token_data_from_auth_input(user_input, errors)
+            # Checked first: the login code can only be exchanged once.
+            time_zone = await _async_time_zone_from_input(user_input, DEFAULT_TIME_ZONE, errors)
+            token_data = {} if errors else await self._async_token_data_from_auth_input(user_input, errors)
             token = token_data.get(CONF_ACCESS_TOKEN, "")
             if token and not errors:
                 client = BwtBestWaterHomeClient(token, transport=ExecutorTransport(self.hass))
@@ -77,7 +89,7 @@ class BwtConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                             "customer_id": customer_id,
                             "product_instance_id": product.product_instance_id,
                             "shadow_type": product.shadow_type,
-                            "time_zone": user_input.get("time_zone") or DEFAULT_TIME_ZONE,
+                            "time_zone": time_zone,
                         })
                         return self.async_create_entry(
                             title=product.name or NAME,
@@ -122,9 +134,14 @@ class BwtConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     async def async_step_reconfigure(self, user_input=None):
         if self._reconfigure_entry is None:
             self._reconfigure_entry = self.hass.config_entries.async_get_entry(self.context["entry_id"])
+        default_time_zone = DEFAULT_TIME_ZONE
+        if self._reconfigure_entry is not None:
+            default_time_zone = self._reconfigure_entry.data.get("time_zone", DEFAULT_TIME_ZONE)
         errors = {}
         if user_input is not None:
-            token_data = await self._async_token_data_from_auth_input(user_input, errors)
+            # Checked first: the login code can only be exchanged once.
+            time_zone = await _async_time_zone_from_input(user_input, default_time_zone, errors)
+            token_data = {} if errors else await self._async_token_data_from_auth_input(user_input, errors)
             token = token_data.get(CONF_ACCESS_TOKEN, "")
             if token and not errors:
                 validation = await self._async_validate_token(token)
@@ -139,14 +156,11 @@ class BwtConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                         "customer_id": validation["customer_id"],
                         "product_instance_id": product.product_instance_id,
                         "shadow_type": product.shadow_type,
-                        "time_zone": user_input.get("time_zone") or entry.data.get("time_zone", DEFAULT_TIME_ZONE),
+                        "time_zone": time_zone,
                     })
                     self.hass.config_entries.async_update_entry(entry, title=product.name or NAME, data=data)
                     await self.hass.config_entries.async_reload(entry.entry_id)
                     return self.async_abort(reason="reconfigure_successful")
-        default_time_zone = DEFAULT_TIME_ZONE
-        if self._reconfigure_entry is not None:
-            default_time_zone = self._reconfigure_entry.data.get("time_zone", DEFAULT_TIME_ZONE)
         return self._show_auth_form("reconfigure", errors, include_time_zone=True, default_time_zone=default_time_zone)
 
     def _show_auth_form(self, step_id, errors, *, include_time_zone=False, default_time_zone=DEFAULT_TIME_ZONE):
@@ -225,11 +239,12 @@ class BwtOptionsFlow(config_entries.OptionsFlow):
                 cron_schedule = validate_cron_string((user_input.get("cron_schedule") or DEFAULT_CRON_SCHEDULE).strip())
             except ValueError:
                 errors["cron_schedule"] = "invalid_cron"
-            else:
+            time_zone = await _async_time_zone_from_input(user_input, DEFAULT_TIME_ZONE, errors)
+            if not errors:
                 return self.async_create_entry(
                     title="",
                     data={
-                        "time_zone": (user_input.get("time_zone") or DEFAULT_TIME_ZONE).strip(),
+                        "time_zone": time_zone,
                         "cron_schedule": cron_schedule,
                     },
                 )

@@ -2,6 +2,8 @@ import importlib
 import sys
 import types
 import unittest
+from unittest.mock import AsyncMock
+from zoneinfo import ZoneInfo
 
 
 class OptionsFlowCompatibilityTests(unittest.IsolatedAsyncioTestCase):
@@ -11,6 +13,8 @@ class OptionsFlowCompatibilityTests(unittest.IsolatedAsyncioTestCase):
             "homeassistant.config_entries",
             "homeassistant.const",
             "homeassistant.core",
+            "homeassistant.util",
+            "homeassistant.util.dt",
             "voluptuous",
             "custom_components.bwt_best_water_home.config_flow",
         ]}
@@ -24,6 +28,9 @@ class OptionsFlowCompatibilityTests(unittest.IsolatedAsyncioTestCase):
         config_entries = types.ModuleType("homeassistant.config_entries")
         const = types.ModuleType("homeassistant.const")
         core = types.ModuleType("homeassistant.core")
+        util = types.ModuleType("homeassistant.util")
+        util.dt = types.ModuleType("homeassistant.util.dt")
+        util.dt.async_get_time_zone = AsyncMock(side_effect=ZoneInfo)
 
         class ConfigFlow:
             def __init__(self):
@@ -85,6 +92,8 @@ class OptionsFlowCompatibilityTests(unittest.IsolatedAsyncioTestCase):
         sys.modules["homeassistant.config_entries"] = config_entries
         sys.modules["homeassistant.const"] = const
         sys.modules["homeassistant.core"] = core
+        sys.modules["homeassistant.util"] = util
+        sys.modules["homeassistant.util.dt"] = util.dt
         sys.modules.pop("custom_components.bwt_best_water_home.config_flow", None)
 
     def tearDown(self):
