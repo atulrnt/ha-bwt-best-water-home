@@ -4,7 +4,6 @@ from dataclasses import dataclass
 import datetime as dt
 import logging
 from typing import Any, Callable
-from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from homeassistant.components.sensor import RestoreSensor, SensorDeviceClass, SensorStateClass
 from homeassistant.config_entries import ConfigEntry
@@ -18,12 +17,14 @@ from .accumulator import WaterAccumulator
 from .api import BwtSkylineStatus
 from .const import DOMAIN
 from .cron_schedule import next_cron_time
+from .time_zone import async_get_zone
 
 _LOGGER = logging.getLogger(__name__)
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback) -> None:
     runtime = hass.data[DOMAIN][entry.entry_id]
+    schedule_zone = await async_get_zone(runtime.time_zone)
     entities = [
         BwtWaterTotalSensor(runtime, entry),
         BwtDailyWaterSensor(runtime, entry),
@@ -65,10 +66,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_e
     def _schedule_next_refresh(now=None):
         if now is None:
             now = dt_util.now()
-        try:
-            schedule_now = now.astimezone(ZoneInfo(runtime.time_zone))
-        except ZoneInfoNotFoundError:
-            schedule_now = now
+        # Without a usable time zone, follow Home Assistant's.
+        schedule_now = now.astimezone(schedule_zone) if schedule_zone else now
         next_run = next_cron_time(runtime.cron_schedule, schedule_now)
         return async_track_point_in_time(hass, _scheduled_refresh, next_run)
 

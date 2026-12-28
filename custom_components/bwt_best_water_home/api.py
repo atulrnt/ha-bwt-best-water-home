@@ -5,9 +5,8 @@ import datetime as dt
 import json
 from typing import Any, Protocol
 from urllib import error, request
-from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from .const import APP_VERSION, DEFAULT_TIME_ZONE, GRAPHQL_URL
+from .const import APP_VERSION, GRAPHQL_URL
 
 
 class BwtError(Exception):
@@ -281,7 +280,7 @@ class BwtBestWaterHomeClient:
         product: BwtProduct,
         *,
         days: int = 7,
-        time_zone: str = DEFAULT_TIME_ZONE,
+        time_zone: dt.tzinfo = dt.UTC,
         resolution: str = "Day",
     ) -> BwtDeviceStats:
         if product.shadow_type == "PerlaShadow":
@@ -289,14 +288,13 @@ class BwtBestWaterHomeClient:
                 customer_id,
                 product.product_instance_id,
                 days=days,
-                time_zone="UTC",
                 resolution=resolution,
             )
         return await self.get_skyline_stats(
             customer_id,
             product.product_instance_id,
             days=days,
-            time_zone=getattr(product, "time_zone", None) or time_zone,
+            time_zone=time_zone,
             resolution=resolution,
         )
 
@@ -306,7 +304,7 @@ class BwtBestWaterHomeClient:
         product_instance_id: str,
         *,
         days: int = 7,
-        time_zone: str = DEFAULT_TIME_ZONE,
+        time_zone: dt.tzinfo = dt.UTC,
         resolution: str = "Day",
     ) -> BwtDeviceStats:
         query = """
@@ -324,7 +322,7 @@ class BwtBestWaterHomeClient:
             customer_id,
             product_instance_id,
             days=days,
-            time_zone="UTC" if resolution == "Hour" else time_zone,
+            time_zone=dt.UTC if resolution == "Hour" else time_zone,
             resolution=resolution,
             include_today=resolution == "Day",
         )
@@ -335,7 +333,6 @@ class BwtBestWaterHomeClient:
         product_instance_id: str,
         *,
         days: int = 7,
-        time_zone: str = DEFAULT_TIME_ZONE,
         resolution: str = "Day",
     ) -> BwtDeviceStats:
         query = """
@@ -353,7 +350,7 @@ class BwtBestWaterHomeClient:
             customer_id,
             product_instance_id,
             days=days,
-            time_zone="UTC",
+            time_zone=dt.UTC,
             resolution=resolution,
         )
 
@@ -364,7 +361,7 @@ class BwtBestWaterHomeClient:
         product_instance_id: str,
         *,
         days: int,
-        time_zone: str,
+        time_zone: dt.tzinfo,
         resolution: str,
         include_today: bool = False,
     ) -> BwtDeviceStats:
@@ -376,7 +373,7 @@ class BwtBestWaterHomeClient:
             "format": resolution,
             "fromDate": _format_graphql_datetime(from_date),
             "untilDate": _format_graphql_datetime(until_date),
-            "ianaTimeZone": time_zone,
+            "ianaTimeZone": str(time_zone),
         }, customer_id=customer_id)
         stats = data.get("data") or {}
         water = stats.get("water") or {}
@@ -387,11 +384,10 @@ class BwtBestWaterHomeClient:
         if include_today:
             # Split at the device's midnight at query time, even if the response
             # arrives tomorrow. Existing sensors only see completed days.
-            zone = _zoneinfo_or_utc(time_zone)
-            today = until_date.astimezone(zone).date()
-            water_today = next((p for p in water_points if p.date.astimezone(zone).date() == today), None)
-            water_points = [p for p in water_points if p.date.astimezone(zone).date() < today]
-            salt_points = [p for p in salt_points if p.date.astimezone(zone).date() < today]
+            today = until_date.astimezone(time_zone).date()
+            water_today = next((p for p in water_points if p.date.astimezone(time_zone).date() == today), None)
+            water_points = [p for p in water_points if p.date.astimezone(time_zone).date() < today]
+            salt_points = [p for p in salt_points if p.date.astimezone(time_zone).date() < today]
         return BwtDeviceStats(
             water_unit=water.get("measurementUnit"),
             water_points=water_points,
@@ -430,7 +426,7 @@ def _parse_datetime(value: Any) -> dt.datetime | None:
 def _bucketed_stats_window(
     *,
     days: int = 7,
-    time_zone: str = DEFAULT_TIME_ZONE,
+    time_zone: dt.tzinfo = dt.UTC,
     now: dt.datetime | None = None,
     resolution: str = "Day",
     include_today: bool = False,
@@ -441,27 +437,17 @@ def _bucketed_stats_window(
     boundaries so DST never changes the duration or duplicates a bucket.
     """
 
-    zone = _zoneinfo_or_utc(time_zone)
     current = now or dt.datetime.now(dt.UTC)
     if current.tzinfo is None:
         current = current.replace(tzinfo=dt.UTC)
     if resolution == "Hour":
         hour = current.astimezone(dt.UTC).replace(minute=0, second=0, microsecond=0)
         return hour - dt.timedelta(hours=48), hour - dt.timedelta(milliseconds=1)
-    local_now = current.astimezone(zone)
+    local_now = current.astimezone(time_zone)
     from_local = (local_now - dt.timedelta(days=days)).replace(hour=0, minute=0, second=0, microsecond=0)
     until_local = (local_now - dt.timedelta(days=1)).replace(hour=23, minute=59, second=59, microsecond=999000)
     until_date = current if include_today else until_local
     return from_local.astimezone(dt.UTC), until_date.astimezone(dt.UTC)
-
-
-def _zoneinfo_or_utc(time_zone: str) -> dt.tzinfo:
-    if not time_zone:
-        return dt.UTC
-    try:
-        return ZoneInfo(time_zone)
-    except (ZoneInfoNotFoundError, ValueError):
-        return dt.UTC
 
 
 def _format_graphql_datetime(value: dt.datetime) -> str:

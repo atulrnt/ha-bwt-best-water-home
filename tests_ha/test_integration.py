@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import datetime as dt
+import sys
+import threading
 from unittest.mock import patch
 
 import pytest
@@ -35,7 +37,7 @@ except ModuleNotFoundError:  # Home Assistant before 2026.11 needs the older plu
 pytestmark = pytest.mark.freeze_time("2026-06-15 12:00:00+00:00")
 
 
-def _entry(hass, *, legacy=False) -> MockConfigEntry:
+def _entry(hass, *, legacy=False, time_zone="UTC") -> MockConfigEntry:
     entry = MockConfigEntry(
         domain=DOMAIN,
         title="Softener",
@@ -45,7 +47,7 @@ def _entry(hass, *, legacy=False) -> MockConfigEntry:
             "customer_id": "customer-1",
             "product_instance_id": PRODUCT_ID,
             **({} if legacy else {"shadow_type": "SkylineShadow"}),
-            "time_zone": "UTC",
+            "time_zone": time_zone,
         },
     )
     entry.add_to_hass(hass)
@@ -188,6 +190,46 @@ async def test_schedule_polls_until_the_entry_is_unloaded(hass, bwt_cloud):
     assert bwt_cloud == []
 
 
+@pytest.fixture
+def opened_files():
+    """Record (path, thread) of every file opened, including by C code such as zoneinfo."""
+    opened: list[tuple[str, threading.Thread]] = []
+    active = True
+
+    def hook(event, args):
+        if active and event == "open":
+            opened.append((str(args[0]), threading.current_thread()))
+
+    sys.addaudithook(hook)  # Hooks cannot be removed, only silenced.
+    yield opened
+    active = False
+
+
+async def test_time_zone_files_are_not_read_on_the_event_loop(hass, bwt_cloud, device_site, opened_files):
+    # Zones used by no other test, so that they are not cached yet.
+    device_site["time_zone"] = "Asia/Kathmandu"
+    entry = _entry(hass, time_zone="Pacific/Chatham")
+    await _setup(hass, entry)
+    await _press_refresh(hass, entry)
+
+    assert device_site["queried"] == "Asia/Kathmandu"  # The device's zone wins.
+    for zone in ("Pacific/Chatham", "Asia/Kathmandu"):
+        threads = [thread for path, thread in opened_files if path.endswith(zone)]
+        assert threads, f"{zone} was never loaded"
+        assert threading.current_thread() not in threads, f"{zone} was read on the event loop"
+
+
+@pytest.mark.parametrize("time_zone", ["", "   ", "../UTC", "Europe", "Nowhere/City", "A" * 300])
+async def test_unusable_saved_time_zone_does_not_stop_polling(hass, bwt_cloud, device_site, time_zone):
+    entry = _entry(hass, time_zone=time_zone)
+    await _setup(hass, entry)
+
+    await _fire_next_day(hass)
+
+    assert device_site["queried"] == "UTC"
+    assert float(_state(hass, entry, "sensor", "water_total").state) > 0
+
+
 def _assert_form_renders(manager, result) -> None:
     """The frontend needs the schema serialized; custom validators break that."""
     assert result["type"] is FlowResultType.FORM
@@ -222,5 +264,48 @@ async def test_config_and_options_flows(hass, bwt_cloud):
     )
     assert result["type"] is FlowResultType.CREATE_ENTRY
 
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    await hass.async_block_till_done()
+
+
+BAD_TIME_ZONES = ["../UTC", "Europe", "Nowhere/City"]
+
+
+@pytest.mark.parametrize("time_zone", BAD_TIME_ZONES)
+@pytest.mark.parametrize("source", [config_entries.SOURCE_USER, config_entries.SOURCE_RECONFIGURE])
+async def test_login_flows_reject_an_unknown_time_zone(hass, bwt_cloud, source, time_zone):
+    context = {"source": source}
+    if source == config_entries.SOURCE_RECONFIGURE:
+        context["entry_id"] = _entry(hass).entry_id
+    result = await hass.config_entries.flow.async_init(DOMAIN, context=context)
+    with patch(
+        "custom_components.bwt_best_water_home.config_flow.exchange_bwt_authorization_code_sync",
+    ) as exchange:
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {"callback_url": "code", "time_zone": time_zone}
+        )
+    _assert_form_renders(hass.config_entries.flow, result)
+    assert result["errors"] == {"time_zone": "invalid_time_zone"}
+    # The login code works once; keep it for the corrected submission.
+    exchange.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    ("time_zone", "saved"),
+    [(" Europe/Brussels ", "Europe/Brussels"), ("   ", "UTC"), *((zone, None) for zone in BAD_TIME_ZONES)],
+)
+async def test_options_flow_checks_the_time_zone(hass, bwt_cloud, time_zone, saved):
+    entry = _entry(hass)
+    await _setup(hass, entry)
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"cron_schedule": "0 2 * * *", "time_zone": time_zone}
+    )
+    if saved is None:
+        _assert_form_renders(hass.config_entries.options, result)
+        assert result["errors"] == {"time_zone": "invalid_time_zone"}
+    else:
+        assert result["type"] is FlowResultType.CREATE_ENTRY
+        assert result["data"]["time_zone"] == saved
     assert await hass.config_entries.async_unload(entry.entry_id)
     await hass.async_block_till_done()

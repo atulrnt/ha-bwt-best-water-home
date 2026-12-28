@@ -36,8 +36,13 @@ def _series(unit: str, values: list[float | None], period: dict) -> dict:
     }
 
 
-def _products(shadow: dict) -> dict:
-    item = {"productInstanceId": PRODUCT_ID, "customProductName": "Softener", "productShadow": shadow}
+def _products(shadow: dict, time_zone: str | None = None) -> dict:
+    item = {
+        "productInstanceId": PRODUCT_ID,
+        "customProductName": "Softener",
+        "customerInformation": {"site": {"timeZone": {"timeZoneId": time_zone}}},
+        "productShadow": shadow,
+    }
     return {"data": {"userProfile": {"myProducts": {"items": [item]}}}}
 
 
@@ -48,7 +53,13 @@ def today_usage():
 
 
 @pytest.fixture
-def bwt_cloud(today_usage):
+def device_site():
+    """The time zone BWT reports for the device; None falls back to the configured one."""
+    return {"time_zone": None}
+
+
+@pytest.fixture
+def bwt_cloud(today_usage, device_site):
     """Fake the BWT GraphQL cloud at the HTTP layer and record the queries made."""
     calls: list[str] = []
 
@@ -58,9 +69,10 @@ def bwt_cloud(today_usage):
         if operation == "UserProfileCustomers":
             return {"data": {"userProfile": {"assignedCustomerIds": ["customer-1"]}}}
         if operation == "UserProfileProducts":
-            return _products({"__typename": "SkylineShadow"})
+            return _products({"__typename": "SkylineShadow"}, device_site["time_zone"])
         if operation == "SkylineStats":
             period = payload["variables"]
+            device_site["queried"] = period["ianaTimeZone"]
             return {"data": {
                 "water": _series("Liter", [100, 200, 300, today_usage["water"]], period),
                 "salt": _series("Gram", [10, 20, 30, today_usage["salt"]], period),

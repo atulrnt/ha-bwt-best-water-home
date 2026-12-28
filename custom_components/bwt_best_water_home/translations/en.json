@@ -30,7 +30,8 @@
       "cannot_connect": "Could not connect to the BWT API.",
       "missing_auth": "Open the BWT login link and paste the redirected URL/code.",
       "oauth": "Could not use the pasted redirected URL/code. Make sure it is from this setup attempt and contains code=.",
-      "no_products": "No BWT products were returned for this account."
+      "no_products": "No BWT products were returned for this account.",
+      "invalid_time_zone": "Unknown time zone. Use an IANA name such as Europe/Brussels."
     },
     "abort": {
       "already_configured": "This BWT device is already configured.",
@@ -49,7 +50,8 @@
       }
     },
     "error": {
-      "invalid_cron": "Cron schedule must be a valid five-field cron expression."
+      "invalid_cron": "Cron schedule must be a valid five-field cron expression.",
+      "invalid_time_zone": "Unknown time zone. Use an IANA name such as Europe/Brussels."
     }
   }
 }

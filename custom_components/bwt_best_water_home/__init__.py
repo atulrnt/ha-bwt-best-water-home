@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING
 from .api import BwtAuthError, BwtBestWaterHomeClient, ExecutorTransport
 from .auth_flow import exchange_bwt_refresh_token_sync, extract_token_data
 from .const import DEFAULT_CRON_SCHEDULE, DEFAULT_SCAN_INTERVAL_MINUTES, DEFAULT_TIME_ZONE, DOMAIN
+from .time_zone import async_get_zone
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -80,7 +81,8 @@ class BwtRuntime:
                     break
         if selected_product is None:
             selected_product = self.last_products[0]
-        self.last_stats = await self.client.get_device_stats(self.customer_id, selected_product, time_zone=self.time_zone)
+        zone = await async_get_zone(getattr(selected_product, "time_zone", None) or self.time_zone)
+        self.last_stats = await self.client.get_device_stats(self.customer_id, selected_product, time_zone=zone or dt.UTC)
         self.shadow_type = selected_product.shadow_type
         if selected_product.shadow_type != "SkylineShadow":
             self.last_status = None
