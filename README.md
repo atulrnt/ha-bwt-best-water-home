@@ -72,7 +72,7 @@ BWT does not expose the salt level, remaining capacity, last regeneration or liv
 In the Energy dashboard settings, add **one** water source per softener. Adding both totals counts the water twice.
 
 - **Water total** suits daily tracking and works with the default schedule. It counts each day once it is over, so a day's water appears on the day after.
-- **Water total (hourly)** shows today's usage hour by hour. Set the polling schedule to `57 * * * *`. Usage is recorded at the time of the poll, so polling just before the hour ends puts it in the right hour. After a missed poll, the usage appears together at the next one.
+- **Water total (hourly)** shows today's usage hour by hour. Set the polling schedule to `55 * * * *`. Usage is recorded at the time of the poll, so polling just before the hour ends puts it in the right hour. After a missed poll, the usage appears together at the next one.
 
 > [!WARNING]
 > **Switching an existing Energy dashboard from Water total to Water total (hourly) hides your past water usage and cost there.** The new sensor starts without history, and Home Assistant does not carry it over. The old history stays in **Water total**, so do not delete that sensor or its statistics. Selecting it again brings the history back.
@@ -81,7 +81,9 @@ In the Energy dashboard settings, add **one** water source per softener. Adding 
 
 The integration polls the BWT cloud on a cron schedule. Change it in **Settings → Devices & services → BWT Best Water Home → Configure**.
 
-The default is `0 2 * * *`: once a day at 02:00 in the time zone set there. Any standard five-field cron expression works. Poll at most once an hour, because BWT may limit requests or end the session. With the default schedule, a status alert can be up to a day late.
+The default is `0 2 * * *`: once a day at 02:00 in the time zone set there. This keeps requests to BWT low and is enough for **Water total** and the daily sensors.
+
+For **Water total (hourly)**, or to see status alerts within about an hour, use `55 * * * *`. Avoid polling more often, because BWT may limit requests or end the session. Any standard five-field cron expression works.
 
 Home Assistant does not contact BWT when it starts. Until the next poll, the sensors show the values saved before the restart. If a poll fails, they keep their last values and the next poll still runs.
 
