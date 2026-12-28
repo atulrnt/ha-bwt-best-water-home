@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import datetime as dt
 import sys
 import threading
@@ -190,6 +191,69 @@ async def test_schedule_polls_until_the_entry_is_unloaded(hass, bwt_cloud):
     assert bwt_cloud == []
 
 
+async def _save_options(hass, entry, **options) -> None:
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    result = await hass.config_entries.options.async_configure(result["flow_id"], options)
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    await hass.async_block_till_done()
+
+
+async def test_new_schedule_applies_without_a_manual_reload(hass, bwt_cloud):
+    entry = _entry(hass)
+    await _setup(hass, entry)
+    await _press_refresh(hass, entry)
+    bwt_cloud.clear()
+
+    await _save_options(hass, entry, cron_schedule="57 * * * *", time_zone="UTC")
+
+    assert bwt_cloud == []  # Saving options does not contact BWT.
+    assert float(_state(hass, entry, "sensor", "water_total").state) == 0.6
+    assert float(_state(hass, entry, "sensor", "water_total_hourly").state) == 650
+
+    async_fire_time_changed(hass, dt_util.utcnow() + dt.timedelta(minutes=58))
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert bwt_cloud.count("SkylineStats") == 1  # The old 02:00 schedule would not poll yet.
+
+
+async def test_only_changed_options_reload_the_entry(hass, bwt_cloud):
+    entry = _entry(hass)
+    await _setup(hass, entry)
+    runtime = hass.data[DOMAIN][entry.entry_id]
+
+    # Every token refresh saves new entry data, during a poll.
+    hass.config_entries.async_update_entry(entry, data={**entry.data, "access_token": "new-token"})
+    await hass.async_block_till_done()
+    assert hass.data[DOMAIN][entry.entry_id] is runtime
+
+    await _save_options(hass, entry, cron_schedule="57 * * * *", time_zone="UTC")
+    assert hass.data[DOMAIN][entry.entry_id] is not runtime
+
+
+async def test_unloading_during_a_poll_ends_the_old_schedule(hass, bwt_cloud):
+    entry = _entry(hass)
+    await _setup(hass, entry)
+    runtime = hass.data[DOMAIN][entry.entry_id]
+    started, release = asyncio.Event(), asyncio.Event()
+    polls = 0
+
+    async def slow_poll():
+        nonlocal polls
+        polls += 1
+        started.set()
+        await release.wait()
+
+    with patch.object(runtime, "async_refresh_and_notify", slow_poll):
+        async_fire_time_changed(hass, dt_util.utcnow() + dt.timedelta(days=1, minutes=1))
+        await started.wait()
+        assert await hass.config_entries.async_unload(entry.entry_id)
+        release.set()
+        await hass.async_block_till_done(wait_background_tasks=True)
+
+        async_fire_time_changed(hass, dt_util.utcnow() + dt.timedelta(days=3))
+        await hass.async_block_till_done(wait_background_tasks=True)
+    assert polls == 1
+
+
 @pytest.fixture
 def opened_files():
     """Record (path, thread) of every file opened, including by C code such as zoneinfo."""
@@ -263,6 +327,7 @@ async def test_config_and_options_flows(hass, bwt_cloud):
         result["flow_id"], {"cron_schedule": "0 */6 * * *", "time_zone": "UTC"}
     )
     assert result["type"] is FlowResultType.CREATE_ENTRY
+    await hass.async_block_till_done()  # Let the reload finish.
 
     assert await hass.config_entries.async_unload(entry.entry_id)
     await hass.async_block_till_done()
@@ -307,5 +372,6 @@ async def test_options_flow_checks_the_time_zone(hass, bwt_cloud, time_zone, sav
     else:
         assert result["type"] is FlowResultType.CREATE_ENTRY
         assert result["data"]["time_zone"] == saved
+    await hass.async_block_till_done()  # Let the reload finish.
     assert await hass.config_entries.async_unload(entry.entry_id)
     await hass.async_block_till_done()

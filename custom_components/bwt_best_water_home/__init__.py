@@ -35,6 +35,7 @@ class BwtRuntime:
 
         self.hass = hass
         self.entry = entry
+        self.options = dict(entry.options)
         self.client = BwtBestWaterHomeClient(entry.data[CONF_ACCESS_TOKEN], transport=ExecutorTransport(hass))
         self.customer_id: str | None = entry.data.get("customer_id")
         self.product_id: str | None = entry.data.get("product_instance_id")
@@ -172,7 +173,14 @@ async def async_setup_entry(hass: "HomeAssistant", entry: "ConfigEntry") -> bool
     runtime = BwtRuntime(hass, entry)
     hass.data.setdefault(DOMAIN, {})[entry.entry_id] = runtime
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    entry.async_on_unload(entry.add_update_listener(_async_entry_updated))
     return True
+
+
+async def _async_entry_updated(hass: "HomeAssistant", entry: "ConfigEntry") -> None:
+    # Token refreshes also update the entry, during a poll; only new options need a reload.
+    if dict(entry.options) != hass.data[DOMAIN][entry.entry_id].options:
+        await hass.config_entries.async_reload(entry.entry_id)
 
 
 async def async_unload_entry(hass: "HomeAssistant", entry: "ConfigEntry") -> bool:
