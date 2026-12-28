@@ -52,6 +52,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_e
     _add_skyline_sensors()
 
     remove_scheduled_refresh = None
+    unloaded = False
 
     async def _scheduled_refresh(now):
         nonlocal remove_scheduled_refresh
@@ -61,7 +62,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_e
             # Sensors keep their last values; a failed poll must not end the schedule.
             _LOGGER.warning("BWT scheduled refresh failed", exc_info=True)
         finally:
-            remove_scheduled_refresh = _schedule_next_refresh(now)
+            # The entry can be unloaded during a poll; its schedule must end there.
+            remove_scheduled_refresh = None if unloaded else _schedule_next_refresh(now)
 
     def _schedule_next_refresh(now=None):
         if now is None:
@@ -77,9 +79,15 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_e
             if entity.hass is not None:
                 entity.async_write_ha_state()
 
+    def _stop_schedule() -> None:
+        nonlocal unloaded
+        unloaded = True
+        if remove_scheduled_refresh:
+            remove_scheduled_refresh()
+
     remove_scheduled_refresh = _schedule_next_refresh()
     remove_refresh_listener = runtime.add_refresh_listener(_write_entity_states)
-    entry.async_on_unload(lambda: remove_scheduled_refresh and remove_scheduled_refresh())
+    entry.async_on_unload(_stop_schedule)
     entry.async_on_unload(remove_refresh_listener)
 
 
