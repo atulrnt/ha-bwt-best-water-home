@@ -435,14 +435,23 @@ async def test_new_entry_defaults(hass, bwt_cloud, submitted, saved):
 
     runtime = hass.data[DOMAIN][entry.entry_id]
     assert (runtime.time_zone, runtime.cron_schedule) == (saved, "0 4 * * *")
-    # The options show the values in use, and blank fields go back to them.
+    # The options show the values in use. Home Assistant leaves cleared fields out, which keeps them.
     result = await hass.config_entries.options.async_init(entry.entry_id)
     assert _form_defaults(result) == {"time_zone": saved, "cron_schedule": "0 4 * * *"}
-    result = await hass.config_entries.options.async_configure(
-        result["flow_id"], {"time_zone": "", "cron_schedule": ""}
-    )
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {})
     assert result["data"] == {"time_zone": saved, "cron_schedule": "0 4 * * *"}
     await hass.async_block_till_done()
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    await hass.async_block_till_done()
+
+
+async def test_schedule_can_be_changed_on_an_entry_with_a_blank_time_zone(hass, bwt_cloud):
+    entry = _entry(hass, time_zone="   ")  # Accepted by the setup form before 1.2.1.
+    await _setup(hass, entry)
+
+    await _save_options(hass, entry, time_zone="   ", cron_schedule="57 * * * *")
+    assert dict(entry.options) == {"time_zone": "UTC", "cron_schedule": "57 * * * *"}
+
     assert await hass.config_entries.async_unload(entry.entry_id)
     await hass.async_block_till_done()
 

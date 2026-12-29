@@ -226,9 +226,6 @@ class BwtOptionsFlow(config_entries.OptionsFlow):
         self._config_entry = config_entry
 
     async def async_step_init(self, user_input=None):
-        options = self._config_entry.options
-        # A blank field goes back to the value chosen at setup.
-        default_time_zone = self._config_entry.data.get("time_zone", DEFAULT_TIME_ZONE)
         default_cron_schedule = self._config_entry.data.get("cron_schedule", DEFAULT_CRON_SCHEDULE)
         errors = {}
         if user_input is not None:
@@ -236,7 +233,7 @@ class BwtOptionsFlow(config_entries.OptionsFlow):
                 cron_schedule = validate_cron_string((user_input.get("cron_schedule") or default_cron_schedule).strip())
             except ValueError:
                 errors["cron_schedule"] = "invalid_cron"
-            time_zone = await _async_time_zone_from_input(user_input, default_time_zone, errors)
+            time_zone = await _async_time_zone_from_input(user_input, DEFAULT_TIME_ZONE, errors)
             if not errors:
                 return self.async_create_entry(
                     title="",
@@ -248,8 +245,8 @@ class BwtOptionsFlow(config_entries.OptionsFlow):
         return self.async_show_form(
             step_id="init",
             data_schema=vol.Schema({
-                vol.Optional("time_zone", default=options.get("time_zone", default_time_zone)): str,
-                vol.Optional("cron_schedule", default=options.get("cron_schedule", default_cron_schedule)): str,
+                vol.Optional("time_zone", default=self._config_entry.options.get("time_zone", self._config_entry.data.get("time_zone", DEFAULT_TIME_ZONE))): str,
+                vol.Optional("cron_schedule", default=self._config_entry.options.get("cron_schedule", default_cron_schedule)): str,
             }),
             errors=errors,
         )
