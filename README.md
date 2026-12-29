@@ -19,21 +19,11 @@ This project is not affiliated with, endorsed by, sponsored by, or supported by 
 
 [![Open your Home Assistant instance and open this repository.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=atulrnt&repository=ha-bwt-best-water-home&category=integration)
 
-The button opens the Marketplace on Home Assistant 2026.11 or newer, and HACS on older versions. To add the repository by hand:
+The button opens the Marketplace on Home Assistant 2026.11 or newer, and HACS on older versions. Or install it from Home Assistant:
 
-**Home Assistant 2026.11 or newer (Marketplace)**
-
-1. Go to **Settings → Marketplace** and select **Add from link**. Home Assistant asks you to connect a GitHub account if you have not done so yet.
-2. Enter `https://github.com/atulrnt/ha-bwt-best-water-home` and select **Add**.
-3. Open **BWT Best Water Home** in the list and select **Install**.
-4. Restart Home Assistant if it asks you to.
-
-**Home Assistant 2024.8 to 2026.10 (HACS)**
-
-1. In HACS, open the three-dot menu and select **Custom repositories**.
-2. Enter `https://github.com/atulrnt/ha-bwt-best-water-home`, choose the type **Integration** and select **Add**.
-3. Open **BWT Best Water Home** and select **Download**.
-4. Restart Home Assistant.
+1. Go to **Settings → Marketplace** and search for **BWT Best Water Home**.
+2. Open it and select **Install**.
+3. Restart Home Assistant if it asks you to.
 <!-- ha-marketplace:exclude-end -->
 
 ## Setup
