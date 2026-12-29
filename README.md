@@ -31,7 +31,7 @@ The button opens the Marketplace on Home Assistant 2026.11 or newer, and HACS on
 1. Go to **Settings → Devices & services → Add integration** and choose **BWT Best Water Home**.
 2. Open the **BWT login** link in a normal browser and log in.
 3. The browser may then show an error, because BWT redirects to its mobile app. This is expected. Copy the final URL from the address bar; it contains `code=`.
-4. Paste that URL in Home Assistant, set your time zone (for example `Europe/Brussels`) and submit.
+4. Paste that URL in Home Assistant, check the time zone (Home Assistant's is filled in) and submit.
 5. Open the new device and press **Force data polling** to get the first values. Otherwise they arrive at the next scheduled poll.
 
 You log in on BWT's own page, so Home Assistant never sees your BWT password.
@@ -71,7 +71,7 @@ In the Energy dashboard settings, add **one** water source per softener. Adding 
 
 The integration polls the BWT cloud on a cron schedule. Change it in **Settings → Devices & services → BWT Best Water Home → Configure**.
 
-The default is `0 2 * * *`: once a day at 02:00 in the time zone set there. This keeps requests to BWT low and is enough for **Water total** and the daily sensors.
+The default is `0 4 * * *`: once a day at 04:00 in the time zone set there. Installations set up before version 1.3.0 keep their time zone and `0 2 * * *` (02:00). This keeps requests to BWT low and is enough for **Water total** and the daily sensors.
 
 For **Water total (hourly)**, or to see status alerts within about an hour, use `55 * * * *`. Avoid polling more often, because BWT may limit requests or end the session. Any standard five-field cron expression works.
 

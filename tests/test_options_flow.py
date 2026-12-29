@@ -140,6 +140,7 @@ class OptionsFlowCompatibilityTests(unittest.IsolatedAsyncioTestCase):
                 return entry
 
         class Hass:
+            config = types.SimpleNamespace(time_zone="Europe/Brussels")
             config_entries = ConfigEntries()
 
         self_outer = self
@@ -301,6 +302,8 @@ class OptionsFlowCompatibilityTests(unittest.IsolatedAsyncioTestCase):
         config_flow = importlib.import_module("custom_components.bwt_best_water_home.config_flow")
 
         class Hass:
+            config = types.SimpleNamespace(time_zone="Europe/Brussels")
+
             async def async_add_executor_job(self, func, *args):
                 return func(*args)
 

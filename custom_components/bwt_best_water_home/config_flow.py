@@ -18,7 +18,7 @@ from .auth_flow import (
     extract_authorization_code,
     extract_token_data,
 )
-from .const import BWT_REDIRECT_URI, DEFAULT_CRON_SCHEDULE, DEFAULT_TIME_ZONE, DOMAIN, NAME
+from .const import BWT_REDIRECT_URI, DEFAULT_CRON_SCHEDULE, DEFAULT_TIME_ZONE, DOMAIN, NAME, NEW_ENTRY_CRON_SCHEDULE
 from .cron_schedule import validate_cron_string
 from .time_zone import async_get_zone
 
@@ -56,10 +56,11 @@ class BwtConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         return self._auth_session
 
     async def async_step_user(self, user_input=None):
+        default_time_zone = self.hass.config.time_zone
         errors = {}
         if user_input is not None:
             # Checked first: the login code can only be exchanged once.
-            time_zone = await _async_time_zone_from_input(user_input, DEFAULT_TIME_ZONE, errors)
+            time_zone = await _async_time_zone_from_input(user_input, default_time_zone, errors)
             token_data = {} if errors else await self._async_token_data_from_auth_input(user_input, errors)
             token = token_data.get(CONF_ACCESS_TOKEN, "")
             if token and not errors:
@@ -90,6 +91,7 @@ class BwtConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                             "product_instance_id": product.product_instance_id,
                             "shadow_type": product.shadow_type,
                             "time_zone": time_zone,
+                            "cron_schedule": NEW_ENTRY_CRON_SCHEDULE,
                         })
                         return self.async_create_entry(
                             title=product.name or NAME,
@@ -99,7 +101,7 @@ class BwtConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             step_id="user",
             data_schema=vol.Schema({
                 vol.Optional("callback_url"): str,
-                vol.Optional("time_zone", default=DEFAULT_TIME_ZONE): str,
+                vol.Optional("time_zone", default=default_time_zone): str,
             }),
             errors=errors,
             description_placeholders={
@@ -152,6 +154,7 @@ class BwtConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                         "product_instance_id": product.product_instance_id,
                         "shadow_type": product.shadow_type,
                         "time_zone": entry.data.get("time_zone"),
+                        "cron_schedule": entry.data.get("cron_schedule"),
                     })
                     self.hass.config_entries.async_update_entry(entry, title=product.name or NAME, data=data)
                     await self.hass.config_entries.async_reload(entry.entry_id)
@@ -223,13 +226,17 @@ class BwtOptionsFlow(config_entries.OptionsFlow):
         self._config_entry = config_entry
 
     async def async_step_init(self, user_input=None):
+        options = self._config_entry.options
+        # A blank field goes back to the value chosen at setup.
+        default_time_zone = self._config_entry.data.get("time_zone", DEFAULT_TIME_ZONE)
+        default_cron_schedule = self._config_entry.data.get("cron_schedule", DEFAULT_CRON_SCHEDULE)
         errors = {}
         if user_input is not None:
             try:
-                cron_schedule = validate_cron_string((user_input.get("cron_schedule") or DEFAULT_CRON_SCHEDULE).strip())
+                cron_schedule = validate_cron_string((user_input.get("cron_schedule") or default_cron_schedule).strip())
             except ValueError:
                 errors["cron_schedule"] = "invalid_cron"
-            time_zone = await _async_time_zone_from_input(user_input, DEFAULT_TIME_ZONE, errors)
+            time_zone = await _async_time_zone_from_input(user_input, default_time_zone, errors)
             if not errors:
                 return self.async_create_entry(
                     title="",
@@ -241,8 +248,8 @@ class BwtOptionsFlow(config_entries.OptionsFlow):
         return self.async_show_form(
             step_id="init",
             data_schema=vol.Schema({
-                vol.Optional("time_zone", default=self._config_entry.options.get("time_zone", self._config_entry.data.get("time_zone", DEFAULT_TIME_ZONE))): str,
-                vol.Optional("cron_schedule", default=self._config_entry.options.get("cron_schedule", DEFAULT_CRON_SCHEDULE)): str,
+                vol.Optional("time_zone", default=options.get("time_zone", default_time_zone)): str,
+                vol.Optional("cron_schedule", default=options.get("cron_schedule", default_cron_schedule)): str,
             }),
             errors=errors,
         )

@@ -1,10 +1,23 @@
 import datetime as dt
 import unittest
+from zoneinfo import ZoneInfo
 
+from custom_components.bwt_best_water_home.accumulator import BUCKET_CLOSE_DELAY
+from custom_components.bwt_best_water_home.const import NEW_ENTRY_CRON_SCHEDULE
 from custom_components.bwt_best_water_home.cron_schedule import next_cron_time, validate_cron_string
 
 
 class CronScheduleTests(unittest.TestCase):
+    def test_new_entry_schedule_counts_the_previous_utc_day_across_europe(self):
+        for name in ("Europe/Lisbon", "Europe/Brussels", "Europe/Athens"):
+            poll = dt.datetime(2027, 1, 1, 12, tzinfo=ZoneInfo(name))
+            while poll.year == 2027:
+                poll = next_cron_time(NEW_ENTRY_CRON_SCHEDULE, poll)
+                polled_at = poll.astimezone(dt.UTC)
+                midnight = polled_at.replace(hour=0, minute=0)
+                with self.subTest(poll=poll):
+                    self.assertLessEqual(midnight - dt.timedelta(days=1), polled_at - BUCKET_CLOSE_DELAY)
+
     def test_daily_two_am_next_same_day(self):
         tz = dt.timezone(dt.timedelta(hours=1))
         now = dt.datetime(2026, 1, 10, 1, 30, tzinfo=tz)

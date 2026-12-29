@@ -400,3 +400,62 @@ async def test_options_flow_checks_the_time_zone(hass, bwt_cloud, time_zone, sav
     await hass.async_block_till_done()  # Let the reload finish.
     assert await hass.config_entries.async_unload(entry.entry_id)
     await hass.async_block_till_done()
+
+
+def _form_defaults(result) -> dict:
+    return {str(key): key.default() for key in result["data_schema"].schema if str(key) != "callback_url"}
+
+
+@pytest.mark.parametrize(
+    ("submitted", "saved"),
+    [({}, "Europe/Brussels"), ({"time_zone": "  "}, "Europe/Brussels"), ({"time_zone": "Asia/Tokyo"}, "Asia/Tokyo")],
+)
+async def test_new_entry_defaults(hass, bwt_cloud, submitted, saved):
+    await hass.config.async_set_time_zone("Europe/Brussels")
+    tokens = {"access_token": "token", "expires_in": 3600}
+    with patch(
+        "custom_components.bwt_best_water_home.config_flow.exchange_bwt_authorization_code_sync",
+        return_value=tokens,
+    ):
+        result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": config_entries.SOURCE_USER})
+        _assert_form_renders(hass.config_entries.flow, result)
+        assert _form_defaults(result) == {"time_zone": "Europe/Brussels"}
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {"callback_url": "code", **submitted}
+        )
+        await hass.async_block_till_done()
+        entry = result["result"]
+
+        # Signing in again must not bring back the schedule of older entries.
+        result = await hass.config_entries.flow.async_init(
+            DOMAIN, context={"source": config_entries.SOURCE_RECONFIGURE, "entry_id": entry.entry_id}
+        )
+        await hass.config_entries.flow.async_configure(result["flow_id"], {"callback_url": "code"})
+        await hass.async_block_till_done()
+
+    runtime = hass.data[DOMAIN][entry.entry_id]
+    assert (runtime.time_zone, runtime.cron_schedule) == (saved, "0 4 * * *")
+    # The options show the values in use, and blank fields go back to them.
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    assert _form_defaults(result) == {"time_zone": saved, "cron_schedule": "0 4 * * *"}
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"time_zone": "", "cron_schedule": ""}
+    )
+    assert result["data"] == {"time_zone": saved, "cron_schedule": "0 4 * * *"}
+    await hass.async_block_till_done()
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    await hass.async_block_till_done()
+
+
+async def test_existing_entry_keeps_its_time_zone_and_schedule(hass, bwt_cloud):
+    await hass.config.async_set_time_zone("Europe/Brussels")
+    entry = _entry(hass)
+    await _setup(hass, entry)
+
+    runtime = hass.data[DOMAIN][entry.entry_id]
+    assert (runtime.time_zone, runtime.cron_schedule) == ("UTC", "0 2 * * *")
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    assert _form_defaults(result) == {"time_zone": "UTC", "cron_schedule": "0 2 * * *"}
+
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    await hass.async_block_till_done()
