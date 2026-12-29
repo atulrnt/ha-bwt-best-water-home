@@ -134,14 +134,9 @@ class BwtConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     async def async_step_reconfigure(self, user_input=None):
         if self._reconfigure_entry is None:
             self._reconfigure_entry = self.hass.config_entries.async_get_entry(self.context["entry_id"])
-        default_time_zone = DEFAULT_TIME_ZONE
-        if self._reconfigure_entry is not None:
-            default_time_zone = self._reconfigure_entry.data.get("time_zone", DEFAULT_TIME_ZONE)
         errors = {}
         if user_input is not None:
-            # Checked first: the login code can only be exchanged once.
-            time_zone = await _async_time_zone_from_input(user_input, default_time_zone, errors)
-            token_data = {} if errors else await self._async_token_data_from_auth_input(user_input, errors)
+            token_data = await self._async_token_data_from_auth_input(user_input, errors)
             token = token_data.get(CONF_ACCESS_TOKEN, "")
             if token and not errors:
                 validation = await self._async_validate_token(token)
@@ -156,22 +151,17 @@ class BwtConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                         "customer_id": validation["customer_id"],
                         "product_instance_id": product.product_instance_id,
                         "shadow_type": product.shadow_type,
-                        "time_zone": time_zone,
+                        "time_zone": entry.data.get("time_zone"),
                     })
                     self.hass.config_entries.async_update_entry(entry, title=product.name or NAME, data=data)
                     await self.hass.config_entries.async_reload(entry.entry_id)
                     return self.async_abort(reason="reconfigure_successful")
-        return self._show_auth_form("reconfigure", errors, include_time_zone=True, default_time_zone=default_time_zone)
+        return self._show_auth_form("reconfigure", errors)
 
-    def _show_auth_form(self, step_id, errors, *, include_time_zone=False, default_time_zone=DEFAULT_TIME_ZONE):
-        schema = {
-            vol.Optional("callback_url"): str,
-        }
-        if include_time_zone:
-            schema[vol.Optional("time_zone", default=default_time_zone)] = str
+    def _show_auth_form(self, step_id, errors):
         return self.async_show_form(
             step_id=step_id,
-            data_schema=vol.Schema(schema),
+            data_schema=vol.Schema({vol.Optional("callback_url"): str}),
             errors=errors,
             description_placeholders={
                 "auth_url": self.auth_session.authorization_url,
