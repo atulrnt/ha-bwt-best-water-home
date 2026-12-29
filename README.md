@@ -21,17 +21,9 @@ This project is not affiliated with, endorsed by, sponsored by, or supported by 
 
 The button opens the Marketplace on Home Assistant 2026.11 or newer, and HACS on older versions. Or install it from Home Assistant:
 
-**Home Assistant 2026.11 or newer (Marketplace)**
-
 1. Go to **Settings → Marketplace** and search for **BWT Best Water Home**.
 2. Open it and select **Install**.
 3. Restart Home Assistant if it asks you to.
-
-**Home Assistant 2024.8 to 2026.10 (HACS)**
-
-1. Open HACS and search for **BWT Best Water Home**.
-2. Open it and select **Download**.
-3. Restart Home Assistant.
 <!-- ha-marketplace:exclude-end -->
 
 ## Setup
