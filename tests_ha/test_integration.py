@@ -337,12 +337,8 @@ BAD_TIME_ZONES = ["../UTC", "Europe", "Nowhere/City"]
 
 
 @pytest.mark.parametrize("time_zone", BAD_TIME_ZONES)
-@pytest.mark.parametrize("source", [config_entries.SOURCE_USER, config_entries.SOURCE_RECONFIGURE])
-async def test_login_flows_reject_an_unknown_time_zone(hass, bwt_cloud, source, time_zone):
-    context = {"source": source}
-    if source == config_entries.SOURCE_RECONFIGURE:
-        context["entry_id"] = _entry(hass).entry_id
-    result = await hass.config_entries.flow.async_init(DOMAIN, context=context)
+async def test_setup_flow_rejects_an_unknown_time_zone(hass, bwt_cloud, time_zone):
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": config_entries.SOURCE_USER})
     with patch(
         "custom_components.bwt_best_water_home.config_flow.exchange_bwt_authorization_code_sync",
     ) as exchange:
@@ -353,6 +349,35 @@ async def test_login_flows_reject_an_unknown_time_zone(hass, bwt_cloud, source, 
     assert result["errors"] == {"time_zone": "invalid_time_zone"}
     # The login code works once; keep it for the corrected submission.
     exchange.assert_not_called()
+
+
+@pytest.mark.parametrize("options", [{}, {"time_zone": "Asia/Tokyo", "cron_schedule": "0 5 * * *"}])
+async def test_reconfigure_keeps_the_time_zone(hass, bwt_cloud, options):
+    entry = _entry(hass, time_zone="Europe/Brussels")
+    hass.config_entries.async_update_entry(entry, options=options)
+    await _setup(hass, entry)
+
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": config_entries.SOURCE_RECONFIGURE, "entry_id": entry.entry_id}
+    )
+    _assert_form_renders(hass.config_entries.flow, result)
+    # Only the options change the time zone, as they take precedence once saved.
+    assert [str(key) for key in result["data_schema"].schema] == ["callback_url"]
+    with patch(
+        "custom_components.bwt_best_water_home.config_flow.exchange_bwt_authorization_code_sync",
+        return_value={"access_token": "new-token", "expires_in": 3600},
+    ):
+        result = await hass.config_entries.flow.async_configure(result["flow_id"], {"callback_url": "code"})
+    await hass.async_block_till_done()
+
+    assert result["reason"] == "reconfigure_successful"
+    assert entry.data["access_token"] == "new-token"
+    assert entry.data["time_zone"] == "Europe/Brussels"
+    assert dict(entry.options) == options
+    assert hass.data[DOMAIN][entry.entry_id].time_zone == options.get("time_zone", "Europe/Brussels")
+
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    await hass.async_block_till_done()
 
 
 @pytest.mark.parametrize(

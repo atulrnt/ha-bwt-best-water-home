@@ -154,6 +154,7 @@ class OptionsFlowCompatibilityTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("access_token", user_form["data_schema"])
         self.assertNotIn("access_token", reauth_form["data_schema"])
         self.assertNotIn("access_token", reconfigure_form["data_schema"])
+        self.assertNotIn("time_zone", reconfigure_form["data_schema"])
 
     async def test_reauth_flow_updates_existing_entry_token_and_reloads(self):
         config_flow = importlib.import_module("custom_components.bwt_best_water_home.config_flow")
@@ -279,7 +280,7 @@ class OptionsFlowCompatibilityTests(unittest.IsolatedAsyncioTestCase):
 
         result = await flow.async_step_reconfigure()
         self.assertEqual(result["type"], "form")
-        result = await flow.async_step_reconfigure({"callback_url": "com.bwt.home.app://signin?code=auth-code&state=x", "time_zone": "Europe/Amsterdam"})
+        result = await flow.async_step_reconfigure({"callback_url": "com.bwt.home.app://signin?code=auth-code&state=x"})
 
         self.assertEqual(result, {"type": "abort", "reason": "reconfigure_successful"})
         self.assertEqual(len(updated), 1)
@@ -293,7 +294,7 @@ class OptionsFlowCompatibilityTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(data["customer_id"], "new-customer")
         self.assertEqual(data["product_instance_id"], "new-product")
         self.assertEqual(data["shadow_type"], "SkylineShadow")
-        self.assertEqual(data["time_zone"], "Europe/Amsterdam")
+        self.assertEqual(data["time_zone"], "Europe/Brussels")
         self.assertEqual(reloaded, ["entry-1"])
 
     async def test_user_flow_saves_device_type(self):
