@@ -10,4 +10,7 @@ BWT_REDIRECT_URI = "com.bwt.home.app://signin"
 BWT_SCOPE = "openid profile offline_access email aidu-api"
 DEFAULT_TIME_ZONE = "UTC"
 DEFAULT_SCAN_INTERVAL_MINUTES = 360
+# Used by entries that never saved a schedule, all created before NEW_ENTRY_CRON_SCHEDULE.
 DEFAULT_CRON_SCHEDULE = "0 2 * * *"
+# Perla days are UTC and close at 01:00 UTC: 04:00 local time is late enough across Europe.
+NEW_ENTRY_CRON_SCHEDULE = "0 4 * * *"
